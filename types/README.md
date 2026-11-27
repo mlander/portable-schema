@@ -33,7 +33,7 @@ Every primitive has a named type ([decision 0004](../docs/decisions/0004-types-f
 | [`markdown`](v1/markdown.json) | `string`, `format: commonmark` |
 | [`identifier`](v1/identifier.json) | `string`, `^[a-z0-9_]+$` |
 | [`color`](v1/color.json) | `string`, hex `#rgb` or `#rrggbb` (`#` optional) |
-| [`weight`](v1/weight.json) | `integer`, `format: int32` |
+| [`weight`](v1/weight.json) | `integer`, `format: int32`, -2^31 to 2^31 - 1 |
 | [`secret`](v1/secret.json) | `string`, `writeOnly` |
 
 ## Objects
