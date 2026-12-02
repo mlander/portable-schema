@@ -127,6 +127,15 @@ final class SchemaTest extends TestCase
         self::assertSame(['x', 'y'], Schema::object()->required('x', 'y')->get('required'));
     }
 
+    public function testADigitNamedPropertyIsRequiredByItsName(): void
+    {
+        $object = Schema::object(['front' => Schema::string(), '403' => Schema::string()->required()]);
+        self::assertSame(['403'], $object->get('required'));
+        self::assertSame('{"type":"object","properties":{"front":{"type":"string"},"403":{"type":"string"}},"required":["403"]}', json_encode($object->toDocument()));
+        $conditional = Schema::object()->when(['403' => '/x'], Schema::object());
+        self::assertSame(['403'], $conditional->get('allOf')[0]->get('if')->get('required'));
+    }
+
     public function testOptionsAreALabeledOneOf(): void
     {
         $document = Schema::options(['visible' => 'Visible', 'hidden' => 'Hidden'])->toDocument();

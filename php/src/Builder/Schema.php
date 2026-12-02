@@ -346,8 +346,9 @@ final class Schema implements \JsonSerializable
         foreach ($properties as $name => $property) {
             $property = self::from($property);
             $all[$name] = $property;
-            if ($property->requiredInParent && !in_array($name, $required, true)) {
-                $required[] = $name;
+            // PHP holds a name of digits as an integer key; `required` lists names.
+            if ($property->requiredInParent && !in_array((string) $name, $required, true)) {
+                $required[] = (string) $name;
             }
         }
         $copy = $this->with('properties', $all);
@@ -470,7 +471,7 @@ final class Schema implements \JsonSerializable
      */
     public function when(array $equals, self|array|bool $then, self|array|bool|null $else = null): self
     {
-        $if = self::object(array_map(self::const(...), $equals))->without('type')->required(...array_keys($equals));
+        $if = self::object(array_map(self::const(...), $equals))->without('type')->required(...array_map(strval(...), array_keys($equals)));
         $conditional = self::any()->with('if', $if)->with('then', $then);
         if ($else !== null) {
             $conditional = $conditional->with('else', $else);
