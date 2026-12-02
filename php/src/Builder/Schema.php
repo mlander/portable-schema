@@ -150,7 +150,9 @@ final class Schema implements \JsonSerializable
     /**
      * An object with these properties. A property marked `required()` is listed in `required`.
      *
-     * @param array<string, Schema|array|bool> $properties
+     * A name of digits, such as `'403'`, is an integer key in a PHP array; it is still a property name.
+     *
+     * @param array<array-key, Schema|array|bool> $properties
      */
     public static function object(array $properties = []): self
     {
@@ -337,7 +339,7 @@ final class Schema implements \JsonSerializable
     /**
      * Adds properties, keeping the ones already declared, and lists the ones marked `required()`.
      *
-     * @param array<string, Schema|array|bool> $properties
+     * @param array<array-key, Schema|array|bool> $properties a name of digits is an integer key in PHP
      */
     public function properties(array $properties): self
     {
