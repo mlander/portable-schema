@@ -17,6 +17,10 @@ namespace PortableSchema\Builder;
  * `portable-check`, `ui()` for `x-portable-ui`), each taking the keyword's value. A few take arguments that build the
  * value (`typeBy()`, `check()`, `ui()`, `link()`, `message()`); `with()` takes any keyword by name.
  *
+ * A call keeps what the schema already says. A method that sets a keyword replaces that keyword; one that gives an
+ * entry of it (`property()`, `def()`, `check()`, `message()`, `ui()`) replaces only the entry of the same name. A call
+ * that could not be written, a keyword on a boolean schema or an argument too many, throws.
+ *
  * `Schema::` starts a schema, `->` builds on the one at hand. `enum`, `const`, `allOf`, `anyOf`, `oneOf` and `options`
  * do both: `Schema::enum([...])` starts from nothing, `Schema::string()->enum([...])` keeps the `type`. The other
  * starting points are refused on an instance. No starting point is a public static method: PHP runs such a method on
@@ -55,7 +59,7 @@ namespace PortableSchema\Builder;
  * @method self ref(string $ref)
  * @method self anchor(string $anchor)
  * @method self comment(string $comment)
- * @method self defs(array $schemas)
+ * @method self defs(array $schemas) Sets all of `$defs`; `def()` adds one.
  * @method self prefixItems(array $schemas)
  * @method self items(Schema|array|bool $schema)
  * @method self contains(Schema|array|bool $schema)
@@ -100,8 +104,8 @@ namespace PortableSchema\Builder;
  * @method self portableType(string $type)
  * @method self translatable(bool $translatable)
  * @method self provider(string $provider)
- * @method self links(array $links)
- * @method self messages(array $messages)
+ * @method self links(array $links) Sets all links; `link()` adds one.
+ * @method self messages(array $messages) Sets all messages; `message()` adds one.
  * @method self unchecked(array $checks)
  */
 final class Schema implements \JsonSerializable
@@ -155,12 +159,39 @@ final class Schema implements \JsonSerializable
     {
         $name = strtolower($method);
         if (isset(self::STARTING_POINTS[$name])) {
-            return self::{'start' . ucfirst(self::STARTING_POINTS[$name])}(...$arguments);
+            return self::{self::helper('start', self::STARTING_POINTS[$name], $arguments)}(...$arguments);
         }
         if (isset(self::SHARED[$name])) {
-            return (new self())->{'with' . ucfirst(self::SHARED[$name])}(...$arguments);
+            return (new self())->{self::helper('with', self::SHARED[$name], $arguments)}(...$arguments);
         }
         throw new \BadMethodCallException("Schema::$method() is not a starting point.");
+    }
+
+    /**
+     * The private method that does the work of a starting point, once the number of arguments is checked.
+     *
+     * @param array<array-key, mixed> $arguments
+     */
+    private static function helper(string $prefix, string $method, array $arguments): string
+    {
+        $helper = $prefix . ucfirst($method);
+        self::atMost((new \ReflectionMethod(self::class, $helper))->getNumberOfParameters(), count($arguments), $method);
+        return $helper;
+    }
+
+    /**
+     * PHP ignores an argument a method has no parameter for, so `nullable(false)` would say the opposite of what it does.
+     */
+    private static function atMost(int $parameters, int $given, string $method): void
+    {
+        if ($given > $parameters) {
+            $takes = match ($parameters) {
+                0 => 'no arguments',
+                1 => 'one argument',
+                default => "at most $parameters arguments",
+            };
+            throw new \ArgumentCountError("Schema::$method() takes $takes, $given given.");
+        }
     }
 
     /**
@@ -349,15 +380,21 @@ final class Schema implements \JsonSerializable
      * This schema with $keyword set to $value. Schema-valued keywords take a Schema, a keyword map or a boolean.
      *
      * @throws \InvalidArgumentException for a keyword outside the vocabulary or refused by the profile
+     * @throws \LogicException for a boolean schema, which holds no keywords
      */
     public function with(string $keyword, mixed $value): self
     {
+        self::atMost(2, func_num_args(), 'with');
         if (in_array($keyword, Keywords::REFUSED, true)) {
             throw new \InvalidArgumentException("The profile refuses $keyword.");
         }
         $shape = Keywords::shape($keyword);
         if ($shape === null) {
             throw new \InvalidArgumentException("$keyword is not a Portable Schema keyword. Host annotations start with x-.");
+        }
+        // A nullable `false` is written as `type: null`, which holds annotations.
+        if ($this->boolean !== null && !($this->boolean === false && $this->nullable && self::isDescriptive($keyword))) {
+            throw new \LogicException("A boolean schema holds no keywords, so $keyword has no place in it. Start from Schema::any() or another starting point.");
         }
         $copy = clone $this;
         $copy->keywords[$keyword] = match ($shape) {
@@ -370,10 +407,11 @@ final class Schema implements \JsonSerializable
     }
 
     /**
-     * This schema without $keyword.
+     * This schema without $keyword, among the keywords as given: the `anyOf` that `nullable()` writes is not one of them.
      */
     public function without(string $keyword): self
     {
+        self::atMost(1, func_num_args(), 'without');
         $copy = clone $this;
         unset($copy->keywords[$keyword]);
         return $copy;
@@ -388,7 +426,7 @@ final class Schema implements \JsonSerializable
     {
         $name = strtolower($method);
         if (isset(self::SHARED[$name])) {
-            return $this->{'with' . ucfirst(self::SHARED[$name])}(...$arguments);
+            return $this->{self::helper('with', self::SHARED[$name], $arguments)}(...$arguments);
         }
         if (isset(self::STARTING_POINTS[$name])) {
             $start = self::STARTING_POINTS[$name];
@@ -423,12 +461,13 @@ final class Schema implements \JsonSerializable
     }
 
     /**
-     * Without names: marks this schema as required where an object places it. With names: the `required` keyword.
+     * Without names: marks this schema as required where an object places it. With names: adds them
+     * to the `required` keyword, which may hold names of properties already marked. `with('required', [...])` replaces it.
      */
     public function required(string ...$names): self
     {
         if ($names !== []) {
-            return $this->with('required', array_values($names));
+            return $this->with('required', array_values(array_unique([...($this->keywords['required'] ?? []), ...array_values($names)])));
         }
         $copy = clone $this;
         $copy->requiredInParent = true;
@@ -442,6 +481,7 @@ final class Schema implements \JsonSerializable
      */
     public function nullable(): self
     {
+        self::atMost(0, func_num_args(), 'nullable');
         $copy = clone $this;
         $copy->nullable = true;
         return $copy;
@@ -464,7 +504,11 @@ final class Schema implements \JsonSerializable
         if ($copy->allowsNull() === true) {
             return $copy;
         }
-        if ($this->boolean === null && $copy->has('type') && $copy->without('type')->allowsNull() === true) {
+        if ($this->boolean === false) {
+            $copy->boolean = null;
+            return $copy->with('type', 'null');
+        }
+        if ($copy->has('type') && $copy->without('type')->allowsNull() === true) {
             return $copy->with('type', [...(array) $this->keywords['type'], 'null']);
         }
         $constraints = new self();
@@ -473,11 +517,6 @@ final class Schema implements \JsonSerializable
                 $constraints->keywords[$keyword] = $value;
                 unset($copy->keywords[$keyword]);
             }
-        }
-        if ($this->boolean === false) {
-            // Nothing but null: `false` has no constraints to keep.
-            $copy->boolean = null;
-            return $copy->with('type', 'null');
         }
         return $copy->with('anyOf', [$constraints, self::startNull()]);
     }
@@ -565,12 +604,14 @@ final class Schema implements \JsonSerializable
     }
 
     /**
-     * Adds properties, keeping the ones already declared, and lists the ones marked `required()`.
+     * Adds properties, keeping the ones already declared, and lists the ones marked `required()`. A property of the same
+     * name is replaced; its name stays in `required` if it was there, since `required('name')` may have put it there.
      *
      * @param array<array-key, Schema|array|bool> $properties a name of digits is an integer key in PHP
      */
     public function properties(array $properties): self
     {
+        self::atMost(1, func_num_args(), 'properties');
         $all = $this->keywords['properties'] ?? [];
         $required = $this->keywords['required'] ?? [];
         foreach ($properties as $name => $property) {
@@ -585,26 +626,34 @@ final class Schema implements \JsonSerializable
         return $required === [] ? $copy : $copy->with('required', $required);
     }
 
+    /**
+     * Adds one property, as `properties()` does.
+     */
     public function property(string $name, self|array|bool $schema): self
     {
+        self::atMost(2, func_num_args(), 'property');
         return $this->properties([$name => $schema]);
     }
 
     /**
-     * A named schema under `$defs`, referenced as `Schema::of('#/$defs/name')`.
+     * A named schema under `$defs`, referenced as `Schema::of('#/$defs/name')`. Added to the ones already given; a
+     * definition of the same name is replaced. `defs()` sets them all.
      */
     public function def(string $name, self|array|bool $schema): self
     {
-        return $this->with('$defs', ($this->keywords['$defs'] ?? []) + [$name => self::startFrom($schema)]);
+        self::atMost(2, func_num_args(), 'def');
+        return $this->with('$defs', array_replace($this->keywords['$defs'] ?? [], [$name => $schema]));
     }
 
     /**
-     * A named check (`portable-check`), added to the ones already declared.
+     * A named check (`portable-check`), added to the ones already declared. A check of the same name is replaced, options
+     * included.
      *
      * @param array<string, mixed> $options
      */
     public function check(string $name, array $options = []): self
     {
+        self::atMost(2, func_num_args(), 'check');
         $checks = $this->keywords['portable-check'] ?? [];
         $checks[$name] = (object) $options;
         return $this->with('portable-check', $checks);
@@ -617,6 +666,7 @@ final class Schema implements \JsonSerializable
      */
     public function typeBy(string $href, array $source, ?string $fallback = null): self
     {
+        self::atMost(3, func_num_args(), 'typeBy');
         $value = ['href' => $href, 'source' => (object) $source];
         if ($fallback !== null) {
             $value['fallback'] = $fallback;
@@ -631,6 +681,7 @@ final class Schema implements \JsonSerializable
      */
     public function refine(string $provider, array $source): self
     {
+        self::atMost(2, func_num_args(), 'refine');
         return $this->with('portable-refine', ['provider' => $provider, 'source' => (object) $source]);
     }
 
@@ -639,11 +690,13 @@ final class Schema implements \JsonSerializable
      */
     public function compare(string $op, string $pointer): self
     {
+        self::atMost(2, func_num_args(), 'compare');
         return $this->with('portable-compare', ['op' => $op, 'pointer' => $pointer]);
     }
 
     /**
-     * UI hints (`x-portable-ui`), merged with the ones already given.
+     * UI hints (`x-portable-ui`), merged with the ones already given: `$options` and `$groups` add to theirs by name, and
+     * a later value for the same name, or for another hint, replaces the earlier one.
      *
      * `$groups` goes on the object whose properties name the groups by `$group`: a map from group name to
      * `['label' => string, 'description' => ?string, 'widget' => ?string, 'options' => ?array, 'weight' => ?number]`,
@@ -655,18 +708,27 @@ final class Schema implements \JsonSerializable
      */
     public function ui(?string $widget = null, ?array $options = null, ?array $fallback = null, ?string $group = null, int|float|null $weight = null, ?array $groups = null): self
     {
+        self::atMost(6, func_num_args(), 'ui');
         $given = array_filter(compact('widget', 'options', 'fallback', 'group', 'weight', 'groups'), fn ($v) => $v !== null);
-        $ui = array_merge((array) ($this->keywords['x-portable-ui'] ?? []), $given);
-        return $this->with('x-portable-ui', $ui);
+        $ui = (array) ($this->keywords['x-portable-ui'] ?? []);
+        foreach (['options', 'groups'] as $map) {
+            if (isset($given[$map], $ui[$map])) {
+                $merged = array_replace((array) $ui[$map], $given[$map]);
+                // A document read holds a map as an object, which an empty one has to stay.
+                $given[$map] = is_object($ui[$map]) ? (object) $merged : $merged;
+            }
+        }
+        return $this->with('x-portable-ui', array_merge($ui, $given));
     }
 
     /**
-     * A data source for forms (`x-portable-links`), added to the ones already given.
+     * A data source for forms (`x-portable-links`), added to the ones already given. `links()` sets them all.
      *
      * @param array<string, string>|null $source
      */
     public function link(string $rel, string $href, ?array $source = null): self
     {
+        self::atMost(3, func_num_args(), 'link');
         $link = ['rel' => $rel, 'href' => $href];
         if ($source !== null) {
             $link['source'] = (object) $source;
@@ -675,11 +737,13 @@ final class Schema implements \JsonSerializable
     }
 
     /**
-     * A custom message source text for an error code (`x-portable-messages`).
+     * A custom message source text for an error code (`x-portable-messages`), added to the ones already given. A
+     * message for the same code is replaced. `messages()` sets them all.
      */
     public function message(string $code, string|\Stringable $text): self
     {
-        return $this->with('x-portable-messages', ($this->keywords['x-portable-messages'] ?? []) + [$code => $text]);
+        self::atMost(2, func_num_args(), 'message');
+        return $this->with('x-portable-messages', array_replace((array) ($this->keywords['x-portable-messages'] ?? []), [$code => $text]));
     }
 
     /**
@@ -690,6 +754,7 @@ final class Schema implements \JsonSerializable
      */
     public function immutable(bool $immutable = true): self
     {
+        self::atMost(1, func_num_args(), 'immutable');
         return $this->with('x-portable-immutable', $immutable);
     }
 
@@ -698,6 +763,7 @@ final class Schema implements \JsonSerializable
      */
     public function annotation(string $name, mixed $value): self
     {
+        self::atMost(2, func_num_args(), 'annotation');
         if (!str_starts_with($name, 'x-')) {
             throw new \InvalidArgumentException("An annotation keyword starts with x-, $name does not.");
         }
@@ -712,6 +778,7 @@ final class Schema implements \JsonSerializable
      */
     public function when(array $equals, self|array|bool $then, self|array|bool|null $else = null): self
     {
+        self::atMost(3, func_num_args(), 'when');
         // Fresh schemas: a branch holds nothing of this one.
         $constants = array_map(static fn (mixed $value): self => (new self())->with('const', $value), $equals);
         $if = self::startObject($constants)->without('type')->required(...array_map(strval(...), array_keys($equals)));
@@ -726,6 +793,7 @@ final class Schema implements \JsonSerializable
 
     public function has(string $keyword): bool
     {
+        self::atMost(1, func_num_args(), 'has');
         return array_key_exists($keyword, $this->emitted()->keywords);
     }
 
@@ -734,6 +802,7 @@ final class Schema implements \JsonSerializable
      */
     public function get(string $keyword): mixed
     {
+        self::atMost(1, func_num_args(), 'get');
         return $this->emitted()->keywords[$keyword] ?? null;
     }
 
@@ -742,16 +811,19 @@ final class Schema implements \JsonSerializable
      */
     public function all(): array
     {
+        self::atMost(0, func_num_args(), 'all');
         return $this->emitted()->keywords;
     }
 
     public function isBoolean(): bool
     {
+        self::atMost(0, func_num_args(), 'isBoolean');
         return $this->emitted()->boolean !== null;
     }
 
     public function isRequired(): bool
     {
+        self::atMost(0, func_num_args(), 'isRequired');
         return $this->requiredInParent;
     }
 
@@ -763,6 +835,7 @@ final class Schema implements \JsonSerializable
      */
     public function toDocument(): \stdClass|bool
     {
+        self::atMost(0, func_num_args(), 'toDocument');
         $schema = $this->emitted();
         if ($schema->boolean !== null) {
             return $schema->boolean;
@@ -785,6 +858,7 @@ final class Schema implements \JsonSerializable
      */
     public function document(): \stdClass
     {
+        self::atMost(0, func_num_args(), 'document');
         $document = $this->toDocument();
         if (!$document instanceof \stdClass) {
             throw new \LogicException('A boolean schema is not a document.');
@@ -826,6 +900,7 @@ final class Schema implements \JsonSerializable
 
     public function jsonSerialize(): \stdClass|bool
     {
+        self::atMost(0, func_num_args(), 'jsonSerialize');
         return $this->toDocument();
     }
 
@@ -834,6 +909,7 @@ final class Schema implements \JsonSerializable
      */
     public function toJson(): string
     {
+        self::atMost(0, func_num_args(), 'toJson');
         return json_encode($this->toDocument(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
     }
 }

@@ -194,7 +194,6 @@ final class NullableTest extends TestCase
             static fn (Schema $s) => $s->required(),
             static fn (Schema $s) => $s->message('anyOf', 'Pick one.'),
         ], $strings];
-        yield 'false and title' => [Schema::boolean(false), [static fn (Schema $s) => $s->title('Gone')], $strings];
     }
 
     /**

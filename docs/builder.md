@@ -96,7 +96,7 @@ Both produce [`fixtures/builder/display-settings.json`](../fixtures/builder/disp
 | `$id`, `$ref`, `$defs`, `$comment`, `$anchor` | Without `$`: `id()`, `ref()`, `defs()`, `comment()`, `anchor()` |
 | `portable-check`, `portable-typeBy`, `portable-refine`, `portable-compare` | `check(name, options)`, `typeBy(href, source, fallback)`, `refine(provider, source)`, `compare(op, pointer)` |
 | `x-portable-ui`, `x-portable-links`, `x-portable-messages`, `x-portable-type`, ... | `ui(...)`, `link(rel, href, source)`, `message(code, text)`, `portableType()`, `translatable()`, `immutable()`, `provider()`, `unchecked()`; on an object, `ui(groups: [name => ['label' => ...]])` declares the groups its properties name by `ui(group:)` |
-| Any `x-` keyword | `annotation(name, value)` |
+| Any `x-` keyword | `annotation(name, value)`; sets it |
 | Any keyword by name | `with(keyword, value)`; `without(keyword)` |
 
 A keyword method takes its value by position or by name: `minLength(3)` or `minLength(limit: 3)`. The names are the ones in the `@method` lines of `Schema`; any other name is an error.
@@ -123,6 +123,31 @@ Schema::string()->enum(['draft', 'published'])->title('Status')->required()->imm
 - **`options()` and `oneOf()` write the same keyword,** `oneOf`, so the later call replaces the earlier one.
 - **To start again, write `Schema::` again.** `Schema::string()->integer()` used to answer with a new integer schema; it throws now.
 
+### What a second call does
+
+A method that sets a keyword replaces the value that was there. A method that gives one entry of a keyword adds the entry, and replaces only an entry of the same name:
+
+| Method | Adds | Replaces |
+|---|---|---|
+| `property(name, schema)`, `properties([...])` | A property | The property of the same name. Its name stays in `required` if it was listed |
+| `required('a', 'b')` | Names, each listed once | Nothing |
+| `def(name, schema)` | A definition | The definition of the same name |
+| `check(name, options)` | A check | The check of the same name, options included |
+| `message(code, text)` | A message | The message for the same code |
+| `link(rel, href, source)` | A link | Nothing |
+| `ui(options: [...], groups: [...])` | Options and groups | The option or group of the same name |
+| `ui(widget:, fallback:, group:, weight:)` | | That hint |
+| `allOf([...])`, `when(...)` | A condition | Nothing |
+| `defs([...])`, `messages([...])`, `links([...])` | | The whole keyword, entries given one by one included |
+| `with(keyword, value)` | | The whole keyword |
+
+Two calls are refused instead of ignored:
+
+- **A keyword on a boolean schema.** `Schema::boolean(true)->minLength(1)` throws `LogicException`: `true` and `false` hold no keywords. Start from `Schema::any()` instead. One exception: `Schema::boolean(false)->nullable()` is written as `type: null` and takes annotations after `nullable()`.
+- **An argument too many.** `->nullable(false)` throws `ArgumentCountError`: `nullable()` takes no argument.
+
+### Starting points and tools
+
 The starting points are magic methods, `__callStatic()` and `__call()`, because PHP runs a public static method on an instance too and drops the instance. The `@method static` lines of the class declare them to editors and static analysis. What code that inspects the class sees:
 
 | | Before | Now |
@@ -136,7 +161,7 @@ The starting points are magic methods, `__callStatic()` and `__call()`, because 
 
 Four conveniences go beyond one keyword each, and each writes standard keywords only:
 
-- `->required()` without names marks a property; the object that places it lists it in `required`. With names it is the keyword.
+- `->required()` without names marks a property; the object that places it lists it in `required`. With names it adds them to the object's `required` keyword.
 - `->nullable()` lets the value be null; see [Nullable values](#nullable-values).
 - `->when(['public' => true], then: ..., else: ...)` on an object appends an `if`/`then`/`else` to `allOf`, with `if` spelled as `properties` + `required`.
 - `Location::sibling('plugin')`, `own('id')`, `name()`, `up(2, 'x')` spell the Relative JSON Pointers that `source` and `pointer` take; `Location::pointer()` checks one written by hand.
@@ -164,6 +189,8 @@ $article = Schema::object([
 | `"title": null` | Invalid |
 
 The parent object decides whether the property must be present: `required()` says that. The order of calls does not matter: `nullable()` before or after any keyword gives the same document. A plain type becomes a type union, `"type": ["string", "null"]`. Where a union would not be enough, as with a `$ref`, an `enum`, a `const` or a composition that rejects null, the constraints go into an `anyOf` beside `{"type": "null"}`, and the title, the other annotations, `$id` and `$defs` stay on the property.
+
+`get()`, `has()` and `all()` read the schema as it is written, with the type union or the `anyOf`. `without()` acts on the keywords as you gave them: on a nullable `$ref`, `without('$ref')` removes the reference and `without('anyOf')` changes nothing. So do not write back an `anyOf` read from a nullable schema; it would be wrapped again.
 
 A root schema that refers to itself with `#` allows null at that reference too once the root is nullable. A pointer into the `properties` of a wrapped schema, such as `#/properties/city`, no longer resolves, so put a shared part under `$defs`. A wrong value in a wrapped `enum` or `$ref` is reported with the code `anyOf`.
 
