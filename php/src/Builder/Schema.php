@@ -48,7 +48,7 @@ namespace PortableSchema\Builder;
  * @method static self oneOf(array $schemas) Replaces a `oneOf` already there, `options()` included.
  * @method static self options(array $titles) Labeled allowed values, value to title. Written as `oneOf`, which it replaces.
  *
- * Keywords:
+ * Keywords. The parameter names here are the ones a call by name takes; `parameter()` reads them:
  *
  * @method self id(string $id)
  * @method self schema(string $dialect)
@@ -401,7 +401,25 @@ final class Schema implements \JsonSerializable
         if (count($arguments) !== 1) {
             throw new \ArgumentCountError("Schema::$method() takes the keyword's value as its one argument.");
         }
-        return $this->with($keyword, $arguments[0]);
+        $name = array_key_first($arguments);
+        if (is_string($name) && $name !== self::parameter($method)) {
+            throw new \Error("Unknown named parameter \$$name: Schema::$method() takes \$" . self::parameter($method) . '.');
+        }
+        return $this->with($keyword, $arguments[$name]);
+    }
+
+    /**
+     * The parameter name of a keyword method, as its `@method` line above says: the one place that names it. Read only
+     * for a call by name.
+     */
+    private static function parameter(string $method): string
+    {
+        static $parameters = null;
+        if ($parameters === null) {
+            preg_match_all('/@method self (\w+)\([^$()]*\$(\w+)\)/', (string) (new \ReflectionClass(self::class))->getDocComment(), $lines);
+            $parameters = array_combine($lines[1], $lines[2]);
+        }
+        return $parameters[$method] ?? throw new \LogicException("Schema::$method() cannot be called by parameter name: PHP was told not to keep comments (opcache.save_comments), which name the parameter.");
     }
 
     /**

@@ -99,6 +99,8 @@ Both produce [`fixtures/builder/display-settings.json`](../fixtures/builder/disp
 | Any `x-` keyword | `annotation(name, value)` |
 | Any keyword by name | `with(keyword, value)`; `without(keyword)` |
 
+A keyword method takes its value by position or by name: `minLength(3)` or `minLength(limit: 3)`. The names are the ones in the `@method` lines of `Schema`; any other name is an error.
+
 ### Starting a schema and building on one
 
 **`Schema::` starts a schema. `->` builds on the schema at hand, or raises an error.**
