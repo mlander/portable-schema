@@ -101,13 +101,40 @@ Both produce [`fixtures/builder/display-settings.json`](../fixtures/builder/disp
 
 Starting points: `Schema::of($ref)`, `Schema::string()`, `integer()`, `number()`, `bool()`, `null()`, `object([...])`, `list($items)`, `map($values)`, `anyOf()`, `oneOf()`, `allOf()`, `enum()`, `const()`, `options([value => title])` (a labeled catalog), `any()`, `boolean(false)`, `keywords([...])`, `from($document)`.
 
-`enum`, `const`, `allOf`, `anyOf` and `oneOf` exist only as starting points. On a schema that exists they are `with('enum', [...])`: PHP runs a static method called on an instance and drops the instance, so `Schema::string()->enum([...])` would lose the `type`. A test pins the list.
+`enum`, `const`, `allOf`, `anyOf` and `oneOf` exist only as starting points. On a schema that exists they are `with('enum', [...])`: PHP runs a static method called on an instance and drops the instance, so `Schema::string()->enum([...])` would lose the `type`, and a `nullable()` or `required()` called before it. A test pins the list.
 
-Three conveniences go beyond one keyword each, and each writes standard keywords only:
+Four conveniences go beyond one keyword each, and each writes standard keywords only:
 
 - `->required()` without names marks a property; the object that places it lists it in `required`. With names it is the keyword.
+- `->nullable()` lets the value be null; see [Nullable values](#nullable-values).
 - `->when(['public' => true], then: ..., else: ...)` on an object appends an `if`/`then`/`else` to `allOf`, with `if` spelled as `properties` + `required`.
 - `Location::sibling('plugin')`, `own('id')`, `name()`, `up(2, 'x')` spell the Relative JSON Pointers that `source` and `pointer` take; `Location::pointer()` checks one written by hand.
+
+### Nullable values
+
+`->nullable()` lets a value be null and changes no other verdict:
+
+```php
+$article = Schema::object([
+    'title' => Schema::string()->title('Title')->minLength(1)->required(),
+    'summary' => Schema::string()->title('Summary')->nullable(),
+    'published_at' => Schema::string()->format('date-time')
+        ->title('Publication date')
+        ->description('The publication timestamp, or null while unpublished.')
+        ->nullable()->required(),
+]);
+```
+
+| Data | Verdict |
+|---|---|
+| `{"title": "Draft", "published_at": null}` | Valid |
+| `summary` left out | Valid |
+| `published_at` left out | Invalid |
+| `"title": null` | Invalid |
+
+The parent object decides whether the property must be present: `required()` says that. The order of calls does not matter: `nullable()` before or after any keyword gives the same document. A plain type becomes a type union, `"type": ["string", "null"]`. Where a union would not be enough, as with a `$ref`, an `enum`, a `const` or a composition that rejects null, the constraints go into an `anyOf` beside `{"type": "null"}`, and the title, the other annotations, `$id` and `$defs` stay on the property.
+
+A root schema that refers to itself with `#` allows null at that reference too once the root is nullable. A pointer into the `properties` of a wrapped schema, such as `#/properties/city`, no longer resolves, so put a shared part under `$defs`. A wrong value in a wrapped `enum` or `$ref` is reported with the code `anyOf`.
 
 ### What a class says
 

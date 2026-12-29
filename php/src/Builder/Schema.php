@@ -80,7 +80,7 @@ final class Schema implements \JsonSerializable
 {
     public const DIALECT = 'https://portable-schema.dev/v1/schema';
 
-    /** @var array<string, mixed> keywords in the order they were given; schema-valued ones hold Schema instances */
+    /** @var array<string, mixed> keywords as written by the author, in the order they were given; schema-valued ones hold Schema instances */
     private array $keywords = [];
 
     /** A boolean schema (`true`, `false`), or null for an object schema. */
@@ -88,6 +88,16 @@ final class Schema implements \JsonSerializable
 
     /** Set by `required()` without names: the object this schema is placed in lists its key as required. */
     private bool $requiredInParent = false;
+
+    /** Set by `nullable()`: `emitted()` writes the keywords so that null is allowed. */
+    private bool $nullable = false;
+
+    /** Keywords that identify or describe a schema and reject no value; `emitted()` leaves them on the outside, with every `x-` keyword. */
+    private const DESCRIPTIVE = [
+        '$id', '$schema', '$anchor', '$comment', '$defs',
+        'title', 'description', 'default', 'deprecated', 'readOnly', 'writeOnly', 'examples',
+        'contentMediaType', 'contentEncoding', 'contentSchema',
+    ];
 
     private function __construct()
     {
@@ -337,6 +347,135 @@ final class Schema implements \JsonSerializable
     }
 
     /**
+     * Marks this schema as allowing JSON null as well; the verdict on every other value stays the same. The order of
+     * this call and the other methods makes no difference: those act on the keywords as given, and null is allowed when
+     * the schema is read or written. Whether the value has to be present is still said by `required()`.
+     */
+    public function nullable(): self
+    {
+        $copy = clone $this;
+        $copy->nullable = true;
+        return $copy;
+    }
+
+    /**
+     * This schema as it is read and written, with the `nullable()` mark turned into keywords.
+     *
+     * Where only `type` keeps null out, `null` joins the type. Where another keyword does, or may (a `$ref`), the
+     * constraints move into an `anyOf` beside `{"type": "null"}`; identifiers, `$defs` and annotations stay on the
+     * outside. A schema that allows null already keeps its keywords.
+     */
+    private function emitted(): self
+    {
+        if (!$this->nullable) {
+            return $this;
+        }
+        $copy = clone $this;
+        $copy->nullable = false;
+        if ($copy->allowsNull() === true) {
+            return $copy;
+        }
+        if ($this->boolean === null && $copy->has('type') && $copy->without('type')->allowsNull() === true) {
+            return $copy->with('type', [...(array) $this->keywords['type'], 'null']);
+        }
+        $constraints = new self();
+        foreach ($this->keywords as $keyword => $value) {
+            if (!self::isDescriptive((string) $keyword)) {
+                $constraints->keywords[$keyword] = $value;
+                unset($copy->keywords[$keyword]);
+            }
+        }
+        if ($this->boolean === false) {
+            // Nothing but null: `false` has no constraints to keep.
+            $copy->boolean = null;
+            return $copy->with('type', 'null');
+        }
+        return $copy->with('anyOf', [$constraints, self::null()]);
+    }
+
+    /**
+     * Whether this schema allows null, or null where the document alone does not say: a reference, a named check, a
+     * schema chosen or computed from other values.
+     */
+    private function allowsNull(): ?bool
+    {
+        if ($this->nullable) {
+            return true;
+        }
+        if ($this->boolean !== null) {
+            return $this->boolean;
+        }
+        $verdicts = [];
+        foreach ($this->keywords as $keyword => $value) {
+            $verdicts[] = match ($keyword) {
+                'type' => in_array('null', (array) $value, true),
+                'enum' => in_array(null, (array) $value, true),
+                'const' => $value === null,
+                'allOf' => self::every(self::branches($value)),
+                'anyOf' => self::negate(self::every(array_map(self::negate(...), self::branches($value)))),
+                'oneOf' => self::exactlyOne(self::branches($value)),
+                'not' => self::negate(self::branches([$value])[0]),
+                'if' => $this->conditionalAllowsNull(),
+                '$ref', 'portable-typeBy', 'portable-refine', 'portable-check', 'portable-compare' => null,
+                // Every other keyword describes, or constrains only strings, numbers, arrays or objects.
+                default => true,
+            };
+        }
+        return self::every($verdicts);
+    }
+
+    private function conditionalAllowsNull(): ?bool
+    {
+        [$if, $then, $else] = self::branches([$this->keywords['if'], $this->keywords['then'] ?? true, $this->keywords['else'] ?? true]);
+        return match ($if) {
+            true => $then,
+            false => $else,
+            null => $then === $else ? $then : null,
+        };
+    }
+
+    /**
+     * What each schema of a keyword's value says about null.
+     *
+     * @return list<bool|null>
+     */
+    private static function branches(mixed $schemas): array
+    {
+        return array_map(
+            static fn (mixed $schema): ?bool => is_bool($schema) ? $schema : ($schema instanceof self ? $schema->allowsNull() : null),
+            is_array($schemas) ? array_values($schemas) : [null],
+        );
+    }
+
+    /**
+     * @param list<bool|null> $verdicts
+     */
+    private static function every(array $verdicts): ?bool
+    {
+        return in_array(false, $verdicts, true) ? false : (in_array(null, $verdicts, true) ? null : true);
+    }
+
+    /**
+     * @param list<bool|null> $verdicts
+     */
+    private static function exactlyOne(array $verdicts): ?bool
+    {
+        $allowed = count(array_keys($verdicts, true, true));
+        return $allowed > 1 ? false : (in_array(null, $verdicts, true) ? null : $allowed === 1);
+    }
+
+    private static function negate(?bool $verdict): ?bool
+    {
+        return $verdict === null ? null : !$verdict;
+    }
+
+    private static function isDescriptive(string $keyword): bool
+    {
+        // A keyword outside the vocabulary, kept by `from()`, asserts nothing.
+        return in_array($keyword, self::DESCRIPTIVE, true) || str_starts_with($keyword, 'x-') || Keywords::shape($keyword) === null;
+    }
+
+    /**
      * Adds properties, keeping the ones already declared, and lists the ones marked `required()`.
      *
      * @param array<array-key, Schema|array|bool> $properties a name of digits is an integer key in PHP
@@ -481,11 +620,11 @@ final class Schema implements \JsonSerializable
         return $this->with('allOf', [...($this->keywords['allOf'] ?? []), $conditional]);
     }
 
-    // Reading.
+    // Reading. A schema marked `nullable()` reads as the document it writes.
 
     public function has(string $keyword): bool
     {
-        return array_key_exists($keyword, $this->keywords);
+        return array_key_exists($keyword, $this->emitted()->keywords);
     }
 
     /**
@@ -493,7 +632,7 @@ final class Schema implements \JsonSerializable
      */
     public function get(string $keyword): mixed
     {
-        return $this->keywords[$keyword] ?? null;
+        return $this->emitted()->keywords[$keyword] ?? null;
     }
 
     /**
@@ -501,12 +640,12 @@ final class Schema implements \JsonSerializable
      */
     public function all(): array
     {
-        return $this->keywords;
+        return $this->emitted()->keywords;
     }
 
     public function isBoolean(): bool
     {
-        return $this->boolean !== null;
+        return $this->emitted()->boolean !== null;
     }
 
     public function isRequired(): bool
@@ -522,11 +661,12 @@ final class Schema implements \JsonSerializable
      */
     public function toDocument(): \stdClass|bool
     {
-        if ($this->boolean !== null) {
-            return $this->boolean;
+        $schema = $this->emitted();
+        if ($schema->boolean !== null) {
+            return $schema->boolean;
         }
         $document = new \stdClass();
-        foreach ($this->keywords as $keyword => $value) {
+        foreach ($schema->keywords as $keyword => $value) {
             $written = self::write($value);
             // A map of schemas is an object even when its names look like indexes.
             if (Keywords::shape($keyword) === Keywords::SCHEMA_MAP && is_array($written)) {
