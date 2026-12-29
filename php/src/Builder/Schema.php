@@ -594,6 +594,17 @@ final class Schema implements \JsonSerializable
     }
 
     /**
+     * States that this property cannot change after its instance is created (`x-portable-immutable`): a value stays as
+     * it was, null included, and a property left out stays absent. An annotation: a validator sees one document and
+     * asserts nothing, the host refuses the change when it writes. The property can still be set at creation, so
+     * `readOnly` is not written. `immutable(false)` writes `false`, which says the same as leaving the keyword out.
+     */
+    public function immutable(bool $immutable = true): self
+    {
+        return $this->with('x-portable-immutable', $immutable);
+    }
+
+    /**
      * A host annotation: an `x-` keyword the validator ignores, e.g. what a form layer records for itself.
      */
     public function annotation(string $name, mixed $value): self

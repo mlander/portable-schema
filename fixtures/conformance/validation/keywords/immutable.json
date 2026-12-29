@@ -1,0 +1,39 @@
+{
+  "description": "x-portable-immutable asserts nothing in a single document",
+  "schema": {
+    "$schema": "https://portable-schema.dev/v1/schema",
+    "type": "object",
+    "properties": {
+      "field_type": {
+        "type": "string",
+        "title": "Field type",
+        "description": "Determines which settings this field supports.",
+        "minLength": 1,
+        "x-portable-immutable": true
+      },
+      "langcode": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "title": "Language",
+        "x-portable-immutable": true
+      },
+      "owner": {
+        "title": "Owner",
+        "x-portable-immutable": true,
+        "anyOf": [
+          {
+            "$ref": "portable:email"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "field_type"
+    ]
+  }
+}

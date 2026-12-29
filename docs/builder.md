@@ -95,7 +95,7 @@ Both produce [`fixtures/builder/display-settings.json`](../fixtures/builder/disp
 | A standard keyword | Its own name: `minLength(1)`, `default(20)`, `if(...)`, `not(...)` |
 | `$id`, `$ref`, `$defs`, `$comment`, `$anchor` | Without `$`: `id()`, `ref()`, `defs()`, `comment()`, `anchor()` |
 | `portable-check`, `portable-typeBy`, `portable-refine`, `portable-compare` | `check(name, options)`, `typeBy(href, source, fallback)`, `refine(provider, source)`, `compare(op, pointer)` |
-| `x-portable-ui`, `x-portable-links`, `x-portable-messages`, `x-portable-type`, ... | `ui(...)`, `link(rel, href, source)`, `message(code, text)`, `portableType()`, `translatable()`, `provider()`, `unchecked()`; on an object, `ui(groups: [name => ['label' => ...]])` declares the groups its properties name by `ui(group:)` |
+| `x-portable-ui`, `x-portable-links`, `x-portable-messages`, `x-portable-type`, ... | `ui(...)`, `link(rel, href, source)`, `message(code, text)`, `portableType()`, `translatable()`, `immutable()`, `provider()`, `unchecked()`; on an object, `ui(groups: [name => ['label' => ...]])` declares the groups its properties name by `ui(group:)` |
 | Any `x-` keyword | `annotation(name, value)` |
 | Any keyword by name | `with(keyword, value)`; `without(keyword)` |
 
@@ -135,6 +135,23 @@ $article = Schema::object([
 The parent object decides whether the property must be present: `required()` says that. The order of calls does not matter: `nullable()` before or after any keyword gives the same document. A plain type becomes a type union, `"type": ["string", "null"]`. Where a union would not be enough, as with a `$ref`, an `enum`, a `const` or a composition that rejects null, the constraints go into an `anyOf` beside `{"type": "null"}`, and the title, the other annotations, `$id` and `$defs` stay on the property.
 
 A root schema that refers to itself with `#` allows null at that reference too once the root is nullable. A pointer into the `properties` of a wrapped schema, such as `#/properties/city`, no longer resolves, so put a shared part under `$defs`. A wrong value in a wrapped `enum` or `$ref` is reported with the code `anyOf`.
+
+### Immutable properties
+
+`->immutable()` says that a property cannot change after its instance is created:
+
+```php
+$field = Schema::object([
+    'field_type' => Schema::string()
+        ->title('Field type')
+        ->description('Determines which settings this field supports.')
+        ->minLength(1)
+        ->required()
+        ->immutable(),
+]);
+```
+
+It writes `"x-portable-immutable": true`; `->immutable(false)` writes `false`, which says the same as leaving it out. A validator asserts nothing from it, and the property can still be set at creation. The host refuses a later change, including adding a property that was left out. See the [vocabulary](../spec/vocabulary.md#x-portable-immutable) and [decision 0009](decisions/0009-immutable-properties.md).
 
 ### What a class says
 

@@ -835,5 +835,50 @@
       }
     },
     "refused": true
+  },
+  {
+    "description": "x-portable-immutable on a property",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load64",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string",
+          "x-portable-immutable": true
+        }
+      }
+    },
+    "refused": false
+  },
+  {
+    "description": "x-portable-immutable that is not a boolean",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load65",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string",
+          "x-portable-immutable": "yes"
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-immutable false",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load66",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string",
+          "x-portable-immutable": false
+        }
+      }
+    },
+    "refused": false
   }
 ]

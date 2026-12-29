@@ -28,6 +28,9 @@
     "x-portable-translatable": {
       "type": "boolean"
     },
+    "x-portable-immutable": {
+      "type": "boolean"
+    },
     "x-portable-provider": {
       "type": "string",
       "minLength": 1

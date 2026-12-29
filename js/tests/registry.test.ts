@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { getAllRegisteredSchemaUris } from "@hyperjump/json-schema/draft-2020-12";
 import { afterEach, expect, test } from "vitest";
-import { Registry, Validator } from "../src/index.js";
+import { Exporter, Registry, Validator } from "../src/index.js";
 
 test.each([
   ["not a URI", ["test:ä"]],
@@ -132,4 +132,24 @@ test.each([
 
 test("refuses the types namespace", () => {
   expect(() => new Registry().add(true, "PORTABLE:mine")).toThrow();
+});
+
+test("a round trip keeps x-portable-immutable, true and false", async () => {
+  const json = JSON.stringify({
+    $schema: "https://portable-schema.dev/v1/schema",
+    $id: "test:immutable",
+    type: "object",
+    properties: {
+      field_type: { type: "string", "x-portable-immutable": true },
+      label: { type: "string", "x-portable-immutable": false },
+    },
+  });
+  const first = new Registry().add(JSON.parse(json));
+  const second = new Registry().add(JSON.parse(JSON.stringify(first.get("test:immutable"))));
+  await Validator.create(second);
+  expect(JSON.stringify(second.get("test:immutable"))).toBe(json);
+  expect(JSON.stringify(second.copy().get("test:immutable"))).toBe(json);
+  // Exporting reads the registry and leaves its schemas alone.
+  expect(JSON.stringify(new Exporter(second).inline("test:immutable"))).not.toContain("x-portable-");
+  expect(JSON.stringify(second.get("test:immutable"))).toBe(json);
 });

@@ -1,0 +1,79 @@
+[
+  {
+    "description": "values at creation",
+    "data": {
+      "field_type": "text",
+      "langcode": "en",
+      "owner": "a@example.org"
+    },
+    "valid": true
+  },
+  {
+    "description": "another value is a valid document too: there is no earlier one to compare",
+    "data": {
+      "field_type": "number",
+      "langcode": "de",
+      "owner": "b@example.org"
+    },
+    "valid": true
+  },
+  {
+    "description": "optional properties left out",
+    "data": {
+      "field_type": "text"
+    },
+    "valid": true
+  },
+  {
+    "description": "null where the schema allows it",
+    "data": {
+      "field_type": "text",
+      "langcode": null,
+      "owner": null
+    },
+    "valid": true
+  },
+  {
+    "description": "a required property left out",
+    "data": {},
+    "valid": false,
+    "errors": [
+      {
+        "instanceLocation": "",
+        "code": "required",
+        "params": {
+          "property": "field_type"
+        }
+      }
+    ]
+  },
+  {
+    "description": "the other constraints still apply",
+    "data": {
+      "field_type": "",
+      "langcode": 1
+    },
+    "valid": false,
+    "errors": [
+      {
+        "instanceLocation": "/field_type",
+        "code": "minLength",
+        "params": {
+          "limit": 1,
+          "actual": 0
+        }
+      },
+      {
+        "instanceLocation": "/langcode",
+        "code": "type",
+        "params": {
+          "expected": [
+            "string",
+            "null"
+          ],
+          "actual": "integer"
+        }
+      }
+    ]
+  }
+]

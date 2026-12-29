@@ -27,3 +27,4 @@ What follows from it, good and bad.
 | [0006](0006-catalogs-as-labeled-oneof.md) | Catalogs as `oneOf` + `const` + `title`, compiled to a set |
 | [0007](0007-ui-groups-declared-once.md) | UI groups declared once on the object under `x-portable-ui.groups` |
 | [0008](0008-check-error-locations.md) | A check's error may name its own location, relative to the value it was asked about |
+| [0009](0009-immutable-properties.md) | A property that cannot change after its instance is created carries `x-portable-immutable`; the host enforces it |

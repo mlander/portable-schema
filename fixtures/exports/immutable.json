@@ -1,0 +1,218 @@
+[
+  {
+    "description": "inline() strips x-portable-immutable, true or false",
+    "registry": [
+      {
+        "$schema": "https://portable-schema.dev/v1/schema",
+        "$id": "test:machine-name",
+        "type": "string",
+        "minLength": 1,
+        "x-portable-immutable": true
+      }
+    ],
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:immutable",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "title": "Field type",
+          "$ref": "test:machine-name",
+          "x-portable-immutable": true
+        },
+        "label": {
+          "type": "string",
+          "x-portable-immutable": false,
+          "x-portable-translatable": true
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-portable-immutable": true
+          },
+          "x-portable-immutable": true
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-portable-immutable": true
+        }
+      },
+      "required": [
+        "field_type"
+      ]
+    },
+    "export": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "title": "Field type",
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field_type"
+      ]
+    },
+    "tests": [
+      {
+        "data": {
+          "field_type": "text",
+          "owner": null
+        },
+        "valid": true
+      },
+      {
+        "data": {
+          "field_type": ""
+        },
+        "valid": false
+      },
+      {
+        "data": {
+          "field_type": "text",
+          "languages": [
+            1
+          ]
+        },
+        "valid": false
+      }
+    ]
+  },
+  {
+    "description": "draft04() strips x-portable-immutable, true or false",
+    "registry": [
+      {
+        "$schema": "https://portable-schema.dev/v1/schema",
+        "$id": "test:machine-name",
+        "type": "string",
+        "minLength": 1,
+        "x-portable-immutable": true
+      }
+    ],
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:immutable",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "title": "Field type",
+          "$ref": "test:machine-name",
+          "x-portable-immutable": true
+        },
+        "label": {
+          "type": "string",
+          "x-portable-immutable": false,
+          "x-portable-translatable": true
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-portable-immutable": true
+          },
+          "x-portable-immutable": true
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "x-portable-immutable": true
+        }
+      },
+      "required": [
+        "field_type"
+      ]
+    },
+    "draft04": {
+      "$schema": "http://json-schema.org/draft-04/schema#",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "title": "Field type",
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "languages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "owner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "field_type"
+      ]
+    },
+    "tests": [
+      {
+        "data": {
+          "field_type": "text",
+          "owner": null
+        },
+        "valid": true
+      },
+      {
+        "data": {
+          "field_type": ""
+        },
+        "valid": false
+      },
+      {
+        "data": {
+          "field_type": "text",
+          "languages": [
+            1
+          ]
+        },
+        "valid": false
+      }
+    ]
+  }
+]

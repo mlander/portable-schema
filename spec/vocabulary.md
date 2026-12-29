@@ -1,6 +1,6 @@
 # Vocabulary
 
-This document covers `portable-check` and `x-portable-ui`; the other keywords follow.
+This document covers `portable-check`, `x-portable-ui` and `x-portable-immutable`; the other keywords follow.
 
 The syntax of every keyword is defined in [`v1/vocab.json`](v1/vocab.json). This document defines their semantics.
 
@@ -110,3 +110,117 @@ A group is a closed object:
 - **`x-portable-ui` is allowed on any schema.** The members a host reads depend on where it is: `widget`, `options`, `fallback`, `group` and `weight` on the schema of a key, `groups` on the object that holds the keys.
 - **A group is declared once,** under `groups` on the object, and each key names it by `group`.
 - **The dialect does not cross-check names.** A `group` that names no declared group, or a declared group that no key names, is not a validation error. The host decides how to draw such a key.
+
+## `x-portable-immutable`
+
+The property cannot change after the instance that contains it is created. Both its presence and its value are kept for that instance's lifetime. Example: the type of a field, which decides what its stored values look like.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "field_type": {
+      "type": "string",
+      "title": "Field type",
+      "description": "Determines which settings this field supports.",
+      "minLength": 1,
+      "x-portable-immutable": true
+    },
+    "label": { "$ref": "portable:label" }
+  },
+  "required": ["field_type"]
+}
+```
+
+### Syntax
+
+A boolean. `false` says the same as leaving the keyword out. Any other value makes the schema invalid; before this keyword was added, a schema with such a value loaded, as with any unknown `x-` annotation.
+
+### Meaning
+
+- **A value stays as it was created,** `false`, `0` and `""` included.
+- **An optional property left out at creation stays absent.** It cannot be added later.
+- **A property created as `null` stays present and `null`.**
+- **The property can be set at creation,** where nothing else prevents it. The keyword does not imply `readOnly`.
+- **It does not change what is valid.** Whether the property must be present is up to `required`, and whether it may be `null` is up to `type`.
+
+### Instances and collections
+
+- Immutability applies to the lifetime of the containing instance.
+- Reordering an existing collection item preserves its immutable properties.
+- A newly created item may establish its immutable properties.
+- An immutable collection property preserves the collection as a whole, including membership and ordering.
+- The host determines how to recognize existing and new instances.
+
+A property of a list item. Each item keeps the `type` it was created with. Items can be added, removed and reordered:
+
+```json
+"components": {
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": { "type": "string" },
+      "type": { "type": "string", "x-portable-immutable": true },
+      "label": { "type": "string" }
+    },
+    "required": ["id", "type"]
+  }
+}
+```
+
+Created as the first value, the list can become the second: `b` moved with its `type`, and `c` is new and sets its own. This host recognizes an item by its `id`.
+
+```json
+[
+  { "id": "a", "type": "text", "label": "Summary" },
+  { "id": "b", "type": "image" }
+]
+```
+
+```json
+[
+  { "id": "b", "type": "image" },
+  { "id": "a", "type": "text", "label": "Introduction" },
+  { "id": "c", "type": "link" }
+]
+```
+
+A list marked as a whole. Once created as `["de", "fr"]`, it cannot become `["fr", "de"]`, `["de"]` or `["de", "fr", "it"]`:
+
+```json
+"languages": {
+  "type": "array",
+  "items": { "type": "string" },
+  "x-portable-immutable": true
+}
+```
+
+### Evaluation
+
+- **A validator asserts nothing.** It sees one document and has no earlier one to compare. The verdict and the errors are the same with and without the keyword.
+- **The host enforces it across writes.** It compares a write with the stored instance and refuses a change.
+
+For the schema above, both documents are valid. The second is refused by the host as an update of the first:
+
+```json
+{ "field_type": "text", "label": "Summary" }
+```
+
+```json
+{ "field_type": "number", "label": "Summary" }
+```
+
+### Placement
+
+**On the schema of the property,** for a list as a whole too: beside `items`, not inside it. With a nullable reference it stands beside `anyOf`, with the title and the other annotations:
+
+```json
+"owner": {
+  "title": "Owner",
+  "x-portable-immutable": true,
+  "anyOf": [{ "$ref": "portable:email" }, { "type": "null" }]
+}
+```
+
+`Exporter` strips it with the other `x-portable-*` annotations.
