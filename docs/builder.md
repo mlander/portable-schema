@@ -141,10 +141,18 @@ A method that sets a keyword replaces the value that was there. A method that gi
 | `defs([...])`, `messages([...])`, `links([...])` | | The whole keyword, entries given one by one included |
 | `with(keyword, value)` | | The whole keyword |
 
-Two calls are refused instead of ignored:
+A property marked `required()` is listed whichever way it is given: `object()`, `properties()`, `property()`, `with('properties', [...])` or `keywords([...])`. `with('required', [...])` states the whole list, and writing the same properties back does not undo that. `from()` reads and adds nothing: the `required` of a document is the one it states.
+
+- **`required()` without names marks the schema itself.** PHP cannot tell it from `required(...$names)` with an empty list, so guard a list that may be empty.
+- **A list of values is written as a list.** `with()` drops the keys of a PHP array given for `required`, `enum`, `type`, `examples`, `x-portable-links` or `x-portable-unchecked`. The maps of `ui()` are written as objects, empty ones too.
+- **`has()` and `without()` take any name.** A document read may hold keywords outside the vocabulary, so a misspelled one is not an error there.
+
+These calls are refused instead of ignored:
 
 - **A keyword on a boolean schema.** `Schema::boolean(true)->minLength(1)` throws `LogicException`: `true` and `false` hold no keywords. Start from `Schema::any()` instead. One exception: `Schema::boolean(false)->nullable()` is written as `type: null` and takes annotations after `nullable()`.
 - **An argument too many.** `->nullable(false)` throws `ArgumentCountError`: `nullable()` takes no argument.
+- **A marked schema as a list item or a map value.** `Schema::list(Schema::string()->required())` throws: `required()` is about a property of an object. Mark the list itself, `Schema::list(...)->required()`.
+- **`required(names: 'a')`,** which has no parameter of that name, and **`ui()` without a hint.**
 
 ### Starting points and tools
 

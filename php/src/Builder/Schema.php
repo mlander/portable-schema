@@ -180,6 +180,16 @@ final class Schema implements \JsonSerializable
     }
 
     /**
+     * `required()` is about a property of an object: on an item of a list or a value of a map it would say nothing.
+     */
+    private static function refuseMark(string $method, mixed $schema): void
+    {
+        if ($schema instanceof self && $schema->requiredInParent) {
+            throw new \InvalidArgumentException("Schema::$method() was given a schema marked required(), which is about a property of an object. Mark the $method itself: Schema::$method(...)->required().");
+        }
+    }
+
+    /**
      * PHP ignores an argument a method has no parameter for, so `nullable(false)` would say the opposite of what it does.
      */
     private static function atMost(int $parameters, int $given, string $method): void
@@ -264,6 +274,7 @@ final class Schema implements \JsonSerializable
      */
     private static function startList(self|array|bool $items): self
     {
+        self::refuseMark('list', $items);
         return (new self())->with('type', 'array')->with('items', $items);
     }
 
@@ -272,6 +283,7 @@ final class Schema implements \JsonSerializable
      */
     private static function startMap(self|array|bool $values): self
     {
+        self::refuseMark('map', $values);
         return (new self())->with('type', 'object')->with('additionalProperties', $values);
     }
 
@@ -307,7 +319,7 @@ final class Schema implements \JsonSerializable
      */
     private function withEnum(array $values): self
     {
-        return $this->with('enum', array_values($values));
+        return $this->with('enum', $values);
     }
 
     private function withConst(mixed $value): self
@@ -341,11 +353,13 @@ final class Schema implements \JsonSerializable
         foreach ($keywords as $keyword => $value) {
             $schema = $schema->with($keyword, $value);
         }
-        return $schema;
+        // A `required` given after `properties` adds to the marked ones, as one given before does.
+        return $schema->listing($schema->keywords['properties'] ?? []);
     }
 
     /**
-     * Reads a schema document. Every keyword is kept, known or not, so a document reads and writes back unchanged.
+     * Reads a schema document. Every keyword is kept, known or not, and none is added, so a document reads and writes
+     * back unchanged. A property marked `required()` is not listed here either: `keywords()` builds, this reads.
      */
     private static function startFrom(\stdClass|array|bool|self $document): self
     {
@@ -377,7 +391,8 @@ final class Schema implements \JsonSerializable
     // Keywords.
 
     /**
-     * This schema with $keyword set to $value. Schema-valued keywords take a Schema, a keyword map or a boolean.
+     * This schema with $keyword set to $value. Schema-valued keywords take a Schema, a keyword map or a boolean. A
+     * property given for `properties` and marked `required()` is listed in `required`.
      *
      * @throws \InvalidArgumentException for a keyword outside the vocabulary or refused by the profile
      * @throws \LogicException for a boolean schema, which holds no keywords
@@ -401,13 +416,35 @@ final class Schema implements \JsonSerializable
             Keywords::SCHEMA => self::startFrom($value),
             Keywords::SCHEMA_MAP => array_map(self::startFrom(...), $value),
             Keywords::SCHEMA_LIST => array_map(self::startFrom(...), array_values($value)),
-            default => $value,
+            default => is_array($value) && in_array($keyword, Keywords::LISTS, true) ? array_values($value) : $value,
         };
+        if ($keyword === 'properties') {
+            // Written back, a property that was marked before was listed then, or taken off the list since.
+            $before = $this->keywords['properties'] ?? [];
+            return $copy->listing(array_filter(
+                $copy->keywords['properties'],
+                static fn (self $property, int|string $name): bool => !(($before[$name] ?? null)?->requiredInParent ?? false),
+                ARRAY_FILTER_USE_BOTH,
+            ));
+        }
         return $copy;
     }
 
     /**
-     * This schema without $keyword, among the keywords as given: the `anyOf` that `nullable()` writes is not one of them.
+     * This object with every property of $properties that is marked `required()` in its `required` list. The one place
+     * a mark becomes a name.
+     *
+     * @param array<array-key, self> $properties
+     */
+    private function listing(array $properties): self
+    {
+        $marked = array_keys(array_filter($properties, static fn (self $property): bool => $property->requiredInParent));
+        // PHP holds a name of digits as an integer key; `required` lists names.
+        return $marked === [] ? $this : $this->required(...array_map(strval(...), $marked));
+    }
+
+    /**
+     * This schema without $keyword; one it does not hold, misspelled or not, changes nothing. It is looked for among the keywords as given: the `anyOf` that `nullable()` writes is not one of them.
      */
     public function without(string $keyword): self
     {
@@ -463,9 +500,17 @@ final class Schema implements \JsonSerializable
     /**
      * Without names: marks this schema as required where an object places it. With names: adds them
      * to the `required` keyword, which may hold names of properties already marked. `with('required', [...])` replaces it.
+     *
+     * PHP cannot tell `required(...$names)` with an empty list from `required()`: it marks the schema. Guard a list that
+     * may be empty.
      */
     public function required(string ...$names): self
     {
+        foreach (array_keys($names) as $key) {
+            if (is_string($key)) {
+                throw new \Error("Unknown named parameter \$$key: Schema::required() takes property names by position.");
+            }
+        }
         if ($names !== []) {
             return $this->with('required', array_values(array_unique([...($this->keywords['required'] ?? []), ...array_values($names)])));
         }
@@ -612,18 +657,8 @@ final class Schema implements \JsonSerializable
     public function properties(array $properties): self
     {
         self::atMost(1, func_num_args(), 'properties');
-        $all = $this->keywords['properties'] ?? [];
-        $required = $this->keywords['required'] ?? [];
-        foreach ($properties as $name => $property) {
-            $property = self::startFrom($property);
-            $all[$name] = $property;
-            // PHP holds a name of digits as an integer key; `required` lists names.
-            if ($property->requiredInParent && !in_array((string) $name, $required, true)) {
-                $required[] = (string) $name;
-            }
-        }
-        $copy = $this->with('properties', $all);
-        return $required === [] ? $copy : $copy->with('required', $required);
+        $properties = array_map(self::startFrom(...), $properties);
+        return $this->with('properties', array_replace($this->keywords['properties'] ?? [], $properties))->listing($properties);
     }
 
     /**
@@ -654,9 +689,7 @@ final class Schema implements \JsonSerializable
     public function check(string $name, array $options = []): self
     {
         self::atMost(2, func_num_args(), 'check');
-        $checks = $this->keywords['portable-check'] ?? [];
-        $checks[$name] = (object) $options;
-        return $this->with('portable-check', $checks);
+        return $this->with('portable-check', array_replace((array) ($this->keywords['portable-check'] ?? []), [$name => (object) $options]));
     }
 
     /**
@@ -710,12 +743,13 @@ final class Schema implements \JsonSerializable
     {
         self::atMost(6, func_num_args(), 'ui');
         $given = array_filter(compact('widget', 'options', 'fallback', 'group', 'weight', 'groups'), fn ($v) => $v !== null);
+        if ($given === []) {
+            throw new \InvalidArgumentException('Schema::ui() was given no hint.');
+        }
         $ui = (array) ($this->keywords['x-portable-ui'] ?? []);
         foreach (['options', 'groups'] as $map) {
             if (isset($given[$map], $ui[$map])) {
-                $merged = array_replace((array) $ui[$map], $given[$map]);
-                // A document read holds a map as an object, which an empty one has to stay.
-                $given[$map] = is_object($ui[$map]) ? (object) $merged : $merged;
+                $given[$map] = array_replace((array) $ui[$map], $given[$map]);
             }
         }
         return $this->with('x-portable-ui', array_merge($ui, $given));
@@ -791,6 +825,9 @@ final class Schema implements \JsonSerializable
 
     // Reading. A schema marked `nullable()` reads as the document it writes.
 
+    /**
+     * Whether $keyword is held. Any name can be asked for: a document read may hold keywords outside the vocabulary.
+     */
     public function has(string $keyword): bool
     {
         self::atMost(1, func_num_args(), 'has');
@@ -842,7 +879,7 @@ final class Schema implements \JsonSerializable
         }
         $document = new \stdClass();
         foreach ($schema->keywords as $keyword => $value) {
-            $written = self::write($value);
+            $written = self::write($keyword === 'x-portable-ui' ? self::uiMaps($value) : $value);
             // A map of schemas is an object even when its names look like indexes.
             if (Keywords::shape($keyword) === Keywords::SCHEMA_MAP && is_array($written)) {
                 $written = (object) $written;
@@ -850,6 +887,23 @@ final class Schema implements \JsonSerializable
             $document->{$keyword} = $written;
         }
         return $document;
+    }
+
+    /**
+     * UI hints with their maps as objects, which PHP holds as arrays: an empty one would be written as a list.
+     */
+    private static function uiMaps(mixed $ui): mixed
+    {
+        if (!is_array($ui) && !$ui instanceof \stdClass) {
+            return $ui;
+        }
+        $ui = (array) $ui;
+        foreach (['options', 'groups'] as $map) {
+            if (is_array($ui[$map] ?? null)) {
+                $ui[$map] = (object) ($map === 'groups' ? array_map(self::uiMaps(...), $ui[$map]) : $ui[$map]);
+            }
+        }
+        return (object) $ui;
     }
 
     /**
