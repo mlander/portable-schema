@@ -51,22 +51,16 @@ final class KeywordsTest extends TestCase
     }
 
     /**
-     * A keyword whose method is a static starting point has no instance form: `with()` is the instance form, and the
-     * docblock must not promise one, since an instance call to a static method drops the receiver.
+     * A keyword that is a starting point too writes its keyword on an instance, as every other keyword method does.
      */
-    public function testStaticStartingPointsAreNotPromisedAsInstanceMethods(): void
+    public function testAStartingPointThatIsAKeywordBuildsOnAnInstance(): void
     {
-        $docblock = (new \ReflectionClass(Schema::class))->getDocComment();
-        $static = [];
-        foreach (array_keys(Keywords::TABLE) as $keyword) {
-            $method = Keywords::method($keyword);
-            if (method_exists(Schema::class, $method) && (new \ReflectionMethod(Schema::class, $method))->isStatic()) {
-                $static[] = $method;
-                self::assertStringNotContainsString(" self $method(", $docblock, "$method() is static and must not be promised on an instance");
-            }
+        $values = ['allOf' => [true], 'anyOf' => [true], 'oneOf' => [true], 'const' => 'a', 'enum' => ['a', 'b']];
+        foreach ($values as $keyword => $value) {
+            self::assertSame($keyword, Keywords::keyword($keyword));
+            self::assertSame(Schema::string()->with($keyword, $value)->toJson(), Schema::string()->$keyword($value)->toJson(), $keyword);
+            self::assertSame(Schema::any()->with($keyword, $value)->toJson(), Schema::$keyword($value)->toJson(), $keyword);
         }
-        self::assertSame(['allOf', 'anyOf', 'oneOf', 'const', 'enum'], $static);
-        self::assertSame('{"type":"string","enum":["a","b"]}', json_encode(Schema::string()->with('enum', ['a', 'b'])->toDocument()));
     }
 
     public function testHostAnnotationsAreValues(): void

@@ -17,10 +17,38 @@ namespace PortableSchema\Builder;
  * `portable-check`, `ui()` for `x-portable-ui`), each taking the keyword's value. A few take arguments that build the
  * value (`typeBy()`, `check()`, `ui()`, `link()`, `message()`); `with()` takes any keyword by name.
  *
- * `enum`, `const`, `allOf`, `anyOf` and `oneOf` are starting points, static: on a schema that exists they are
- * `with('enum', ...)` and so on. PHP lets a static method be called on an instance and then drops the instance, so
- * `Schema::string()->enum([...])` would lose the `type`; `__call` refuses nothing here because the static method is
- * found first. `KeywordsTest` pins which keywords are static.
+ * `Schema::` starts a schema, `->` builds on the one at hand. `enum`, `const`, `allOf`, `anyOf`, `oneOf` and `options`
+ * do both: `Schema::enum([...])` starts from nothing, `Schema::string()->enum([...])` keeps the `type`. The other
+ * starting points are refused on an instance. No starting point is a public static method: PHP runs such a method on
+ * an instance too and drops the instance without a word. `__callStatic()` and `__call()` take the calls instead, so
+ * `method_exists()` and reflection do not see them; the `@method static` lines declare them.
+ *
+ * Starting points:
+ *
+ * @method static self any() The empty schema: any value.
+ * @method static self of(string $ref) A reference to a schema by id, or to a class carrying `#[Document]` by name.
+ * @method static self boolean(bool $allows) A boolean schema: `true` allows everything, `false` nothing.
+ * @method static self string()
+ * @method static self integer()
+ * @method static self number()
+ * @method static self bool()
+ * @method static self null()
+ * @method static self object(array $properties = []) An object with these properties, by name.
+ * @method static self list(Schema|array|bool $items) A list whose items match one schema.
+ * @method static self map(Schema|array|bool $values) A map from any name to values of one schema.
+ * @method static self keywords(array $keywords) A schema from a keyword map.
+ * @method static self from(\stdClass|array|bool|Schema $document) Reads a schema document; every keyword is kept.
+ *
+ * Starting points that also build on an instance:
+ *
+ * @method static self enum(array $values) Replaces an `enum` already there.
+ * @method static self const(mixed $value) Replaces a `const` already there.
+ * @method static self allOf(array $schemas) Adds to an `allOf` already there, conditions of `when()` included.
+ * @method static self anyOf(array $schemas) Replaces an `anyOf` already there.
+ * @method static self oneOf(array $schemas) Replaces a `oneOf` already there, `options()` included.
+ * @method static self options(array $titles) Labeled allowed values, value to title. Written as `oneOf`, which it replaces.
+ *
+ * Keywords:
  *
  * @method self id(string $id)
  * @method self schema(string $dialect)
@@ -92,6 +120,19 @@ final class Schema implements \JsonSerializable
     /** Set by `nullable()`: `emitted()` writes the keywords so that null is allowed. */
     private bool $nullable = false;
 
+    /** The starting points an instance refuses, by name in lower case, as PHP reads method names. */
+    private const STARTING_POINTS = [
+        'any' => 'any', 'of' => 'of', 'boolean' => 'boolean', 'string' => 'string', 'integer' => 'integer',
+        'number' => 'number', 'bool' => 'bool', 'null' => 'null', 'object' => 'object', 'list' => 'list',
+        'map' => 'map', 'keywords' => 'keywords', 'from' => 'from',
+    ];
+
+    /** The starting points that also build on an instance, by name in lower case. */
+    private const SHARED = [
+        'enum' => 'enum', 'const' => 'const', 'allof' => 'allOf', 'anyof' => 'anyOf', 'oneof' => 'oneOf',
+        'options' => 'options',
+    ];
+
     /** Keywords that identify or describe a schema and reject no value; `emitted()` leaves them on the outside, with every `x-` keyword. */
     private const DESCRIPTIVE = [
         '$id', '$schema', '$anchor', '$comment', '$defs',
@@ -103,12 +144,29 @@ final class Schema implements \JsonSerializable
     {
     }
 
-    // Starting points.
+    // Starting points. Each is a private method under another name: a public static one would answer an instance call.
+
+    /**
+     * `Schema::string()` and the other starting points.
+     *
+     * @param array<array-key, mixed> $arguments by position or by name
+     */
+    public static function __callStatic(string $method, array $arguments): self
+    {
+        $name = strtolower($method);
+        if (isset(self::STARTING_POINTS[$name])) {
+            return self::{'start' . ucfirst(self::STARTING_POINTS[$name])}(...$arguments);
+        }
+        if (isset(self::SHARED[$name])) {
+            return (new self())->{'with' . ucfirst(self::SHARED[$name])}(...$arguments);
+        }
+        throw new \BadMethodCallException("Schema::$method() is not a starting point.");
+    }
 
     /**
      * The empty schema: any value.
      */
-    public static function any(): self
+    private static function startAny(): self
     {
         return new self();
     }
@@ -117,7 +175,7 @@ final class Schema implements \JsonSerializable
      * A reference to a schema by id: a type of the library (`portable:label`), a registry schema, `#/$defs/name`,
      * or a class carrying `#[Document]`, given by name: `Schema::of(PhoneNumber::class)` is its id.
      */
-    public static function of(string $ref): self
+    private static function startOf(string $ref): self
     {
         return (new self())->with('$ref', ClassReader::id($ref) ?? $ref);
     }
@@ -125,34 +183,34 @@ final class Schema implements \JsonSerializable
     /**
      * A boolean schema: `true` allows everything, `false` nothing.
      */
-    public static function boolean(bool $allows): self
+    private static function startBoolean(bool $allows): self
     {
         $schema = new self();
         $schema->boolean = $allows;
         return $schema;
     }
 
-    public static function string(): self
+    private static function startString(): self
     {
         return (new self())->with('type', 'string');
     }
 
-    public static function integer(): self
+    private static function startInteger(): self
     {
         return (new self())->with('type', 'integer');
     }
 
-    public static function number(): self
+    private static function startNumber(): self
     {
         return (new self())->with('type', 'number');
     }
 
-    public static function bool(): self
+    private static function startBool(): self
     {
         return (new self())->with('type', 'boolean');
     }
 
-    public static function null(): self
+    private static function startNull(): self
     {
         return (new self())->with('type', 'null');
     }
@@ -164,7 +222,7 @@ final class Schema implements \JsonSerializable
      *
      * @param array<array-key, Schema|array|bool> $properties
      */
-    public static function object(array $properties = []): self
+    private static function startObject(array $properties = []): self
     {
         $schema = (new self())->with('type', 'object');
         return $properties === [] ? $schema : $schema->properties($properties);
@@ -173,7 +231,7 @@ final class Schema implements \JsonSerializable
     /**
      * A list whose items match one schema.
      */
-    public static function list(self|array|bool $items): self
+    private static function startList(self|array|bool $items): self
     {
         return (new self())->with('type', 'array')->with('items', $items);
     }
@@ -181,7 +239,7 @@ final class Schema implements \JsonSerializable
     /**
      * A map from any name to values of one schema.
      */
-    public static function map(self|array|bool $values): self
+    private static function startMap(self|array|bool $values): self
     {
         return (new self())->with('type', 'object')->with('additionalProperties', $values);
     }
@@ -189,38 +247,41 @@ final class Schema implements \JsonSerializable
     /**
      * @param list<Schema|array|bool> $schemas
      */
-    public static function anyOf(array $schemas): self
+    private function withAnyOf(array $schemas): self
     {
-        return (new self())->with('anyOf', $schemas);
+        return $this->with('anyOf', $schemas);
     }
 
     /**
      * @param list<Schema|array|bool> $schemas
      */
-    public static function oneOf(array $schemas): self
+    private function withOneOf(array $schemas): self
     {
-        return (new self())->with('oneOf', $schemas);
+        return $this->with('oneOf', $schemas);
     }
 
     /**
+     * Adds to the `allOf` already there, `when()` conditions included: every schema in it has to hold, so none is
+     * dropped. `with('allOf', [...])` replaces the keyword.
+     *
      * @param list<Schema|array|bool> $schemas
      */
-    public static function allOf(array $schemas): self
+    private function withAllOf(array $schemas): self
     {
-        return (new self())->with('allOf', $schemas);
+        return $this->with('allOf', [...($this->keywords['allOf'] ?? []), ...array_values($schemas)]);
     }
 
     /**
      * @param list<mixed> $values
      */
-    public static function enum(array $values): self
+    private function withEnum(array $values): self
     {
-        return (new self())->with('enum', array_values($values));
+        return $this->with('enum', array_values($values));
     }
 
-    public static function const(mixed $value): self
+    private function withConst(mixed $value): self
     {
-        return (new self())->with('const', $value);
+        return $this->with('const', $value);
     }
 
     /**
@@ -229,13 +290,13 @@ final class Schema implements \JsonSerializable
      *
      * @param array<int|string, string|\Stringable> $titles value to title
      */
-    public static function options(array $titles): self
+    private function withOptions(array $titles): self
     {
         $branches = [];
         foreach ($titles as $value => $title) {
-            $branches[] = self::const($value)->with('title', $title);
+            $branches[] = (new self())->with('const', $value)->with('title', $title);
         }
-        return self::oneOf($branches);
+        return $this->with('oneOf', $branches);
     }
 
     /**
@@ -243,7 +304,7 @@ final class Schema implements \JsonSerializable
      *
      * @param array<string, mixed> $keywords
      */
-    public static function keywords(array $keywords): self
+    private static function startKeywords(array $keywords): self
     {
         $schema = new self();
         foreach ($keywords as $keyword => $value) {
@@ -255,13 +316,13 @@ final class Schema implements \JsonSerializable
     /**
      * Reads a schema document. Every keyword is kept, known or not, so a document reads and writes back unchanged.
      */
-    public static function from(\stdClass|array|bool|self $document): self
+    private static function startFrom(\stdClass|array|bool|self $document): self
     {
         if ($document instanceof self) {
             return $document;
         }
         if (is_bool($document)) {
-            return self::boolean($document);
+            return self::startBoolean($document);
         }
         $schema = new self();
         foreach ((array) $document as $keyword => $value) {
@@ -273,7 +334,7 @@ final class Schema implements \JsonSerializable
     private static function read(?string $shape, mixed $value): mixed
     {
         return match ($shape) {
-            Keywords::SCHEMA => is_bool($value) || $value instanceof \stdClass || is_array($value) ? self::from($value) : $value,
+            Keywords::SCHEMA => is_bool($value) || $value instanceof \stdClass || is_array($value) ? self::startFrom($value) : $value,
             Keywords::SCHEMA_MAP => $value instanceof \stdClass || is_array($value)
                 ? array_map(fn ($schema) => self::read(Keywords::SCHEMA, $schema), (array) $value)
                 : $value,
@@ -300,9 +361,9 @@ final class Schema implements \JsonSerializable
         }
         $copy = clone $this;
         $copy->keywords[$keyword] = match ($shape) {
-            Keywords::SCHEMA => self::from($value),
-            Keywords::SCHEMA_MAP => array_map(self::from(...), $value),
-            Keywords::SCHEMA_LIST => array_map(self::from(...), array_values($value)),
+            Keywords::SCHEMA => self::startFrom($value),
+            Keywords::SCHEMA_MAP => array_map(self::startFrom(...), $value),
+            Keywords::SCHEMA_LIST => array_map(self::startFrom(...), array_values($value)),
             default => $value,
         };
         return $copy;
@@ -319,10 +380,20 @@ final class Schema implements \JsonSerializable
     }
 
     /**
-     * @param list<mixed> $arguments
+     * A keyword method, or a starting point that builds on this schema.
+     *
+     * @param array<array-key, mixed> $arguments
      */
     public function __call(string $method, array $arguments): self
     {
+        $name = strtolower($method);
+        if (isset(self::SHARED[$name])) {
+            return $this->{'with' . ucfirst(self::SHARED[$name])}(...$arguments);
+        }
+        if (isset(self::STARTING_POINTS[$name])) {
+            $start = self::STARTING_POINTS[$name];
+            throw new \BadMethodCallException("$start() does not build on a schema. Use Schema::$start() to start a new schema.");
+        }
         $keyword = Keywords::keyword($method);
         if ($keyword === null) {
             throw new \BadMethodCallException("Schema::$method() is not a keyword method.");
@@ -390,7 +461,7 @@ final class Schema implements \JsonSerializable
             $copy->boolean = null;
             return $copy->with('type', 'null');
         }
-        return $copy->with('anyOf', [$constraints, self::null()]);
+        return $copy->with('anyOf', [$constraints, self::startNull()]);
     }
 
     /**
@@ -485,7 +556,7 @@ final class Schema implements \JsonSerializable
         $all = $this->keywords['properties'] ?? [];
         $required = $this->keywords['required'] ?? [];
         foreach ($properties as $name => $property) {
-            $property = self::from($property);
+            $property = self::startFrom($property);
             $all[$name] = $property;
             // PHP holds a name of digits as an integer key; `required` lists names.
             if ($property->requiredInParent && !in_array((string) $name, $required, true)) {
@@ -506,7 +577,7 @@ final class Schema implements \JsonSerializable
      */
     public function def(string $name, self|array|bool $schema): self
     {
-        return $this->with('$defs', ($this->keywords['$defs'] ?? []) + [$name => self::from($schema)]);
+        return $this->with('$defs', ($this->keywords['$defs'] ?? []) + [$name => self::startFrom($schema)]);
     }
 
     /**
@@ -623,8 +694,10 @@ final class Schema implements \JsonSerializable
      */
     public function when(array $equals, self|array|bool $then, self|array|bool|null $else = null): self
     {
-        $if = self::object(array_map(self::const(...), $equals))->without('type')->required(...array_map(strval(...), array_keys($equals)));
-        $conditional = self::any()->with('if', $if)->with('then', $then);
+        // Fresh schemas: a branch holds nothing of this one.
+        $constants = array_map(static fn (mixed $value): self => (new self())->with('const', $value), $equals);
+        $if = self::startObject($constants)->without('type')->required(...array_map(strval(...), array_keys($equals)));
+        $conditional = (new self())->with('if', $if)->with('then', $then);
         if ($else !== null) {
             $conditional = $conditional->with('else', $else);
         }

@@ -99,9 +99,38 @@ Both produce [`fixtures/builder/display-settings.json`](../fixtures/builder/disp
 | Any `x-` keyword | `annotation(name, value)` |
 | Any keyword by name | `with(keyword, value)`; `without(keyword)` |
 
-Starting points: `Schema::of($ref)`, `Schema::string()`, `integer()`, `number()`, `bool()`, `null()`, `object([...])`, `list($items)`, `map($values)`, `anyOf()`, `oneOf()`, `allOf()`, `enum()`, `const()`, `options([value => title])` (a labeled catalog), `any()`, `boolean(false)`, `keywords([...])`, `from($document)`.
+### Starting a schema and building on one
 
-`enum`, `const`, `allOf`, `anyOf` and `oneOf` exist only as starting points. On a schema that exists they are `with('enum', [...])`: PHP runs a static method called on an instance and drops the instance, so `Schema::string()->enum([...])` would lose the `type`, and a `nullable()` or `required()` called before it. A test pins the list.
+**`Schema::` starts a schema. `->` builds on the schema at hand, or raises an error.**
+
+| Methods | `Schema::name()` | `$schema->name()` |
+|---|---|---|
+| `of($ref)`, `string()`, `integer()`, `number()`, `bool()`, `null()`, `object([...])`, `list($items)`, `map($values)`, `any()`, `boolean(false)`, `keywords([...])`, `from($document)` | Starts a schema | Throws `BadMethodCallException`: "Use Schema::integer() to start a new schema." |
+| `enum([...])`, `const($value)`, `anyOf([...])`, `oneOf([...])` | Starts a schema with that keyword | Sets the keyword, replacing one already there |
+| `options([value => title])`, a labeled catalog | Starts a schema with a `oneOf` of `const` and `title` | Sets `oneOf`, replacing one already there |
+| `allOf([...])` | Starts a schema with `allOf` | Adds to the `allOf` already there |
+
+These two say the same:
+
+```php
+Schema::string()->title('Status')->required()->immutable()->enum(['draft', 'published']);
+Schema::string()->enum(['draft', 'published'])->title('Status')->required()->immutable();
+```
+
+- **`allOf()` adds, the others replace.** Every schema in an `allOf` has to hold, so adding one keeps what was said, conditions of `when()` included. Another alternative in `anyOf`, `oneOf` or `enum` can allow more than was meant. `->with('allOf', [...])` replaces the whole keyword.
+- **`options()` and `oneOf()` write the same keyword,** `oneOf`, so the later call replaces the earlier one.
+- **To start again, write `Schema::` again.** `Schema::string()->integer()` used to answer with a new integer schema; it throws now.
+
+The starting points are magic methods, `__callStatic()` and `__call()`, because PHP runs a public static method on an instance too and drops the instance. The `@method static` lines of the class declare them to editors and static analysis. What code that inspects the class sees:
+
+| | Before | Now |
+|---|---|---|
+| `method_exists(Schema::class, 'enum')` | `true` | `false` |
+| `new \ReflectionMethod(Schema::class, 'enum')` | The method | `ReflectionException` |
+| `is_callable([Schema::class, 'enum'])` | `true` | `true`, and `true` for any other name as well |
+| `Schema::enum(...)`, `[Schema::class, 'enum']` as a callable | Works | Works |
+| Parameters of `Schema::enum(...)` by reflection | `array $values` | `mixed ...$arguments`, no return type |
+| `Schema::of(5)` in a file without `strict_types` | PHP converts to `"5"` | `TypeError` |
 
 Four conveniences go beyond one keyword each, and each writes standard keywords only:
 
@@ -221,6 +250,7 @@ Another module extends a module's type the way it extends anything in Drupal: th
 4. **Required means present, and a default is not presence.** A property with a default is not required. This follows `spec/normalization.md` and the examples under `fixtures/examples/drupal/agent-tool`.
 5. **Key order is authoring order.** `document()` puts `$schema`, `$id`, `title` and `description` first, the head every schema file starts with, and changes nothing else. Comparisons of built documents sort keys; the Registry stores JS order anyway.
 6. **A labeled option list is `oneOf` + `const` + `title`** ([decision 0006](decisions/0006-catalogs-as-labeled-oneof.md)). `Schema::options()` writes that shape. PHP turns the array key `'0'` into `0`, so a value that is a numeric string is written with `Schema::const('0')->title(...)` in a `oneOf`.
+7. **Nothing is lost without a word.** Fluent methods must preserve the existing schema unless replacement is an explicit part of their documented semantics. Invalid usage should fail visibly. A convenience method must never silently discard unrelated constraints or annotations.
 
 ## What it does not do
 
