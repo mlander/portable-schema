@@ -95,7 +95,7 @@ Both produce [`fixtures/builder/display-settings.json`](../fixtures/builder/disp
 | A standard keyword | Its own name: `minLength(1)`, `default(20)`, `if(...)`, `not(...)` |
 | `$id`, `$ref`, `$defs`, `$comment`, `$anchor` | Without `$`: `id()`, `ref()`, `defs()`, `comment()`, `anchor()` |
 | `portable-check`, `portable-typeBy`, `portable-refine`, `portable-compare` | `check(name, options)`, `typeBy(href, source, fallback)`, `refine(provider, source)`, `compare(op, pointer)` |
-| `x-portable-ui`, `x-portable-links`, `x-portable-messages`, `x-portable-type`, ... | `ui(...)`, `link(rel, href, source)`, `message(code, text)`, `portableType()`, `translatable()`, `immutable()`, `provider()`, `unchecked()`; on an object, `ui(groups: [name => ['label' => ...]])` declares the groups its properties name by `ui(group:)` |
+| `x-portable-ui`, `x-portable-links`, `x-portable-messages`, `x-portable-type`, ... | `ui(...)`, `link(rel, href, source)`, `message(code, text)`, `portableType()`, `translatable()`, `immutable()`, `bind([property => pointer])`, `provider()`, `unchecked()`; on an object, `ui(groups: [name => ['label' => ...]])` declares the groups its properties name by `ui(group:)` |
 | Any `x-` keyword | `annotation(name, value)`; sets it |
 | Any keyword by name | `with(keyword, value)`; `without(keyword)` |
 
@@ -135,6 +135,7 @@ A method that sets a keyword replaces the value that was there. A method that gi
 | `check(name, options)` | A check | The check of the same name, options included |
 | `message(code, text)` | A message | The message for the same code |
 | `link(rel, href, source)` | A link | Nothing |
+| `bind([property => pointer])` | Bindings | The binding of the same property |
 | `ui(options: [...], groups: [...])` | Options and groups | The option or group of the same name |
 | `ui(widget:, fallback:, group:, weight:)` | | That hint |
 | `allOf([...])`, `when(...)` | A condition | Nothing |
@@ -172,7 +173,7 @@ Four conveniences go beyond one keyword each, and each writes standard keywords 
 - `->required()` without names marks a property; the object that places it lists it in `required`. With names it adds them to the object's `required` keyword.
 - `->nullable()` lets the value be null; see [Nullable values](#nullable-values).
 - `->when(['public' => true], then: ..., else: ...)` on an object appends an `if`/`then`/`else` to `allOf`, with `if` spelled as `properties` + `required`.
-- `Location::sibling('plugin')`, `own('id')`, `name()`, `up(2, 'x')` spell the Relative JSON Pointers that `source` and `pointer` take; `Location::pointer()` checks one written by hand.
+- `Location::sibling('plugin')`, `own('id')`, `name()`, `up(2, 'x')` spell the Relative JSON Pointers that `source`, `pointer` and `bind()` take; `Location::pointer()` checks one written by hand.
 
 ### Nullable values
 
@@ -218,6 +219,41 @@ $field = Schema::object([
 ```
 
 It writes `"x-portable-immutable": true`; `->immutable(false)` writes `false`, which says the same as leaving it out. A validator asserts nothing from it, and the property can still be set at creation. The host refuses a later change, including adding a property that was left out. See the [vocabulary](../spec/vocabulary.md#x-portable-immutable) and [decision 0009](decisions/0009-immutable-properties.md).
+
+### Bound properties
+
+`->bind()` says where a host obtains values of an object's properties, from elsewhere in the same document. It stands where the object is used:
+
+```php
+$storage = Schema::of('example:field.storage');
+
+$field = Schema::object([
+    'field_type' => Schema::string()->title('Field type')->required(),
+    'storage' => $storage
+        ->title('Field storage')
+        ->bind(['field_type' => Location::sibling('field_type')]),
+]);
+```
+
+The key is a property of the receiving object, taken literally. The pointer is counted from the receiving object's place: `Location::sibling('field_type')` is beside `storage`, not beside the property inside it. An invoice line is two levels below the invoice, the list being one of them, and its property may have another name:
+
+```php
+$line = Schema::object([
+    'currency_code' => Schema::string()->required(),
+    'quantity' => Schema::integer()->minimum(1),
+]);
+
+$invoice = Schema::object([
+    'currency' => Schema::string()->required(),
+    'lines' => Schema::list($line->bind(['currency_code' => Location::up(2, 'currency')])),
+]);
+```
+
+**Bind where the object is used, as here.** Binding `$line` itself, `$line = Schema::object([...])->bind([...])`, writes the same document. But it ties `$line` to a parent that has `currency` two levels up, so it cannot be reused elsewhere. For a value of a map, `Location::name()` is the name it is stored under.
+
+A second call adds bindings and replaces one of the same property. `->with('x-portable-bind', [...])` replaces them all. An empty map and a value that is no Relative JSON Pointer throw.
+
+A validator fills nothing and compares nothing, so `currency_code` stays required in this schema. The host resolves the bindings, checks permissions, handles conflicts and cycles, and validates the completed object. A missing source supplies nothing; `null` is supplied as `null`. See the [vocabulary](../spec/vocabulary.md#x-portable-bind) and [decision 0010](decisions/0010-object-bindings.md).
 
 ### What a class says
 

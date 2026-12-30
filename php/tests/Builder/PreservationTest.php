@@ -79,7 +79,7 @@ final class PreservationTest extends TestCase
             'with' => ['title', 'T'], 'without' => ['title'], 'nullable' => [], 'properties' => [[]], 'property' => ['a', true],
             'def' => ['a', true], 'check' => ['a:b', []], 'typeBy' => ['a', ['a' => '0'], 'f'], 'refine' => ['a', ['a' => '0']],
             'compare' => ['<', '0'], 'ui' => ['w', [], [], 'g', 1, []], 'link' => ['a', 'b', ['a' => '0']], 'message' => ['a', 'b'],
-            'immutable' => [true], 'annotation' => ['x-a', 1], 'when' => [['a' => 1], true, false], 'has' => ['title'],
+            'immutable' => [true], 'bind' => [['a' => '0']], 'annotation' => ['x-a', 1], 'when' => [['a' => 1], true, false], 'has' => ['title'],
             'get' => ['title'], 'all' => [], 'isBoolean' => [], 'isRequired' => [], 'toDocument' => [], 'document' => [],
             'jsonSerialize' => [], 'toJson' => [],
             // Through the magic methods.

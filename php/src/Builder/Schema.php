@@ -18,7 +18,7 @@ namespace PortableSchema\Builder;
  * value (`typeBy()`, `check()`, `ui()`, `link()`, `message()`); `with()` takes any keyword by name.
  *
  * A call keeps what the schema already says. A method that sets a keyword replaces that keyword; one that gives an
- * entry of it (`property()`, `def()`, `check()`, `message()`, `ui()`) replaces only the entry of the same name. A call
+ * entry of it (`property()`, `def()`, `check()`, `message()`, `ui()`, `bind()`) replaces only the entry of the same name. A call
  * that could not be written, a keyword on a boolean schema or an argument too many, throws.
  *
  * `Schema::` starts a schema, `->` builds on the one at hand. `enum`, `const`, `allOf`, `anyOf`, `oneOf` and `options`
@@ -103,7 +103,6 @@ namespace PortableSchema\Builder;
  * @method self contentSchema(Schema|array|bool $schema)
  * @method self portableType(string $type)
  * @method self translatable(bool $translatable)
- * @method self bind(array $bindings)
  * @method self provider(string $provider)
  * @method self links(array $links) Sets all links; `link()` adds one.
  * @method self messages(array $messages) Sets all messages; `message()` adds one.
@@ -804,6 +803,31 @@ final class Schema implements \JsonSerializable
     }
 
     /**
+     * Where a host obtains values of this object's properties (`x-portable-bind`): a map from a direct property name to
+     * a Relative JSON Pointer, counted from this object's location; `Location` spells them. Added to the ones already
+     * given; a binding of the same property is replaced. `with('x-portable-bind', [...])` replaces them all.
+     *
+     * An annotation: a validator fills and compares nothing. Bind where the object is used, since the pointer depends on
+     * what is around it.
+     *
+     * @param array<array-key, string> $bindings a name of digits is an integer key in PHP
+     */
+    public function bind(array $bindings): self
+    {
+        self::atMost(1, func_num_args(), 'bind');
+        if ($bindings === []) {
+            throw new \InvalidArgumentException('Schema::bind() was given no binding.');
+        }
+        foreach ($bindings as $property => $pointer) {
+            if (!is_string($pointer)) {
+                throw new \InvalidArgumentException("The binding of $property is " . get_debug_type($pointer) . ', not a Relative JSON Pointer.');
+            }
+            Location::pointer($pointer);
+        }
+        return $this->with('x-portable-bind', array_replace((array) ($this->keywords['x-portable-bind'] ?? []), $bindings));
+    }
+
+    /**
      * A host annotation: an `x-` keyword the validator ignores, e.g. what a form layer records for itself.
      */
     public function annotation(string $name, mixed $value): self
@@ -891,8 +915,8 @@ final class Schema implements \JsonSerializable
         $document = new \stdClass();
         foreach ($schema->keywords as $keyword => $value) {
             $written = self::write($keyword === 'x-portable-ui' ? self::uiMaps($value) : $value);
-            // A map of schemas is an object even when its names look like indexes.
-            if (Keywords::shape($keyword) === Keywords::SCHEMA_MAP && is_array($written)) {
+            // A map of names is an object even when its names look like indexes.
+            if (($keyword === 'x-portable-bind' || Keywords::shape($keyword) === Keywords::SCHEMA_MAP) && is_array($written)) {
                 $written = (object) $written;
             }
             $document->{$keyword} = $written;

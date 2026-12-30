@@ -6,7 +6,8 @@ namespace PortableSchema\Builder;
 
 /**
  * Spells the Relative JSON Pointers that `portable-typeBy`, `portable-refine`, `portable-compare` and
- * `x-portable-links` take in `source` and `pointer` (docs/decisions/0002-relative-json-pointer.md).
+ * `x-portable-links` take in `source` and `pointer`, and `x-portable-bind` for each property
+ * (docs/decisions/0002-relative-json-pointer.md).
  *
  * A pointer is relative to the value the schema applies to, so it needs no knowledge of the tree: a sibling is
  * always `1/<key>`, whatever the depth.
