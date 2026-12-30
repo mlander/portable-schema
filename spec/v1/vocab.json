@@ -31,6 +31,9 @@
     "x-portable-immutable": {
       "type": "boolean"
     },
+    "x-portable-bind": {
+      "$ref": "#/$defs/source"
+    },
     "x-portable-provider": {
       "type": "string",
       "minLength": 1

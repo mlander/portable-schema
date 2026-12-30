@@ -1,6 +1,6 @@
 # Vocabulary
 
-This document covers `portable-check`, `x-portable-ui` and `x-portable-immutable`; the other keywords follow.
+This document covers `portable-check`, `x-portable-ui`, `x-portable-immutable` and `x-portable-bind`; the other keywords follow.
 
 The syntax of every keyword is defined in [`v1/vocab.json`](v1/vocab.json). This document defines their semantics.
 
@@ -224,3 +224,100 @@ For the schema above, both documents are valid. The second is refused by the hos
 ```
 
 `Exporter` strips it with the other `x-portable-*` annotations.
+
+## `x-portable-bind`
+
+Where a host obtains the values of an object's properties: from elsewhere in the same document. The object is described once and used in several places, and each place says what it supplies. Example: the storage of a field receives the type chosen for the field.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "field_type": { "type": "string", "title": "Field type" },
+    "storage": {
+      "$ref": "example:field.storage",
+      "title": "Field storage",
+      "x-portable-bind": { "field_type": "1/field_type" }
+    }
+  },
+  "required": ["field_type"]
+}
+```
+
+### Syntax
+
+A map with at least one entry, from a property name to a [Relative JSON Pointer](../docs/decisions/0002-relative-json-pointer.md).
+
+- **The name is a direct property of the object that carries the keyword,** the receiving object. It is taken literally: `address.city` is one property with a dot in its name. To supply a property of a deeper object, put a binding on that object.
+- **The pointer says where the value is.** It is counted from the receiving object's own location, not from the property's.
+- **Anything else makes the schema invalid:** an empty map, a pointer that is not a string, a pointer in another form. Before this keyword was added, a schema with such a value loaded, as with any unknown `x-` annotation.
+- **Only the syntax is checked.** A name the object does not declare, or a pointer to nothing, is not an error when the schema loads. A host or a linter can report it.
+
+| Receiving object | Pointer | Reads |
+|---|---|---|
+| `/storage` | `1/field_type` | `/field_type` |
+| `/lines/0` | `2/currency` | `/currency` |
+| `/warehouses/london` | `0#` | The object's name in its map, `"london"` |
+
+### Meaning
+
+- **Where the source exists, the bound property holds the source's value,** whatever JSON value it is: `null`, `false`, `0` and `""` included.
+- **A missing source supplies nothing.** The bound property is then neither created nor set to `null`. An explicit `null` at the source is a value and is supplied as `null`.
+- **A binding alone never creates an absent object and never replaces a `null` object.** It applies where there is an object.
+- **It grants no permission and selects no operation.**
+- **It does not change what is valid.** Whether the property is required, and whether it or the object may be `null`, is said by the other keywords. It does not imply `readOnly` or `x-portable-immutable`.
+
+### Evaluation
+
+- **A validator asserts nothing and changes nothing.** It does not fill the property, compare it with the source or resolve the pointer. The verdict and the errors are the same with and without the keyword. A required property that is missing is an error although a binding could supply it, and a value that differs from the source's is valid.
+- **The host resolves bindings,** checks permissions, handles conflicts and cycles, and validates the completed object. It may accept a request that leaves a bound property out although the complete object requires it.
+- **How a host treats a request that sends the bound property itself is the host's matter.** For example, a host may accept an equal duplicate and refuse a conflicting one.
+
+For the schema above, with `field_type` required in `example:field.storage`, a host can take the first document as a request and complete it to the second. Only the second is valid:
+
+```json
+{ "field_type": "text", "storage": { "cardinality": 1 } }
+```
+
+```json
+{ "field_type": "text", "storage": { "cardinality": 1, "field_type": "text" } }
+```
+
+### Placement
+
+**On the schema of the object, where the object is used:** beside the `$ref` or the object's own keywords. The referenced schema is not changed, so it can be used alone or with other bindings elsewhere. For the objects of a list it goes on `items`, for the values of a map on `additionalProperties`:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "currency": { "type": "string" },
+    "lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "currency_code": { "type": "string" },
+          "quantity": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["currency_code"],
+        "x-portable-bind": { "currency_code": "2/currency" }
+      }
+    },
+    "warehouses": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": { "code": { "type": "string" } },
+        "required": ["code"],
+        "x-portable-bind": { "code": "0#" }
+      }
+    }
+  },
+  "required": ["currency"]
+}
+```
+
+With a nullable object it stands beside `anyOf`, with the title and the other annotations.
+
+`Exporter` strips it with the other `x-portable-*` annotations and keeps the constraints, so an exported schema can still require a bound property. The schema of what a caller sends is the host's to generate.

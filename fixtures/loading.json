@@ -880,5 +880,351 @@
       }
     },
     "refused": false
+  },
+  {
+    "description": "x-portable-bind on an object",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load67",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "field_type": "1/field_type"
+          }
+        }
+      }
+    },
+    "refused": false
+  },
+  {
+    "description": "x-portable-bind beside a $ref",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load68",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "$ref": "portable:image",
+          "x-portable-bind": {
+            "field_type": "1/field_type"
+          }
+        }
+      }
+    },
+    "refused": false
+  },
+  {
+    "description": "x-portable-bind with a key name, an escaped pointer, the whole document and a numeric name",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load69",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "name": "0#",
+            "a.b": "1/a~1b/c~0d",
+            "root": "1",
+            "403": "0/x"
+          }
+        }
+      }
+    },
+    "refused": false
+  },
+  {
+    "description": "x-portable-bind of a property that is not declared, from a value that is not declared",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load70",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "other": "9/nothing"
+          }
+        }
+      }
+    },
+    "refused": false
+  },
+  {
+    "description": "x-portable-bind that is empty",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load71",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {}
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-bind that is a list",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load72",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": [
+            "1/field_type"
+          ]
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-bind that is a string",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load73",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": "1/field_type"
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-bind with a pointer that is not a string",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load74",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "field_type": 1
+          }
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-bind with null for a pointer",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load75",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "field_type": null
+          }
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-bind with an absolute pointer",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load76",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "field_type": "/field_type"
+          }
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-bind with a path",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load77",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "field_type": "../field_type"
+          }
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-bind with an index adjustment",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load78",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "field_type": "1+1/field_type"
+          }
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-bind with an invalid escape",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load79",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "field_type": "1/a~2b"
+          }
+        }
+      }
+    },
+    "refused": true
+  },
+  {
+    "description": "x-portable-bind with a nested map",
+    "schema": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "$id": "test:load80",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "object",
+          "properties": {
+            "field_type": {
+              "type": "string"
+            }
+          },
+          "x-portable-bind": {
+            "address": {
+              "city": "1/city"
+            }
+          }
+        }
+      }
+    },
+    "refused": true
   }
 ]

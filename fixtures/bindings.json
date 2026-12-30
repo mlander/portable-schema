@@ -1,0 +1,182 @@
+[
+  {
+    "description": "a sibling",
+    "data": {
+      "field_type": "text",
+      "storage": {}
+    },
+    "location": "/storage",
+    "bindings": {
+      "field_type": "1/field_type"
+    },
+    "supplies": {
+      "field_type": "text"
+    }
+  },
+  {
+    "description": "from an item of a list, two levels up, under another name",
+    "data": {
+      "currency": "EUR",
+      "lines": [
+        {}
+      ]
+    },
+    "location": "/lines/0",
+    "bindings": {
+      "currency_code": "2/currency"
+    },
+    "supplies": {
+      "currency_code": "EUR"
+    }
+  },
+  {
+    "description": "the object's name in its map",
+    "data": {
+      "warehouses": {
+        "london": {}
+      }
+    },
+    "location": "/warehouses/london",
+    "bindings": {
+      "code": "0#"
+    },
+    "supplies": {
+      "code": "london"
+    }
+  },
+  {
+    "description": "a name with a slash and a tilde, in the location, the pointer and the bound property",
+    "data": {
+      "a/b": {
+        "c~d": {}
+      },
+      "e/f~g": 1
+    },
+    "location": "/a~1b/c~0d",
+    "bindings": {
+      "x/y": "0#",
+      "v": "2/e~1f~0g"
+    },
+    "supplies": {
+      "x/y": "c~d",
+      "v": 1
+    }
+  },
+  {
+    "description": "a dotted name is one property",
+    "data": {
+      "c.d": 1,
+      "c": {
+        "d": 2
+      },
+      "o": {}
+    },
+    "location": "/o",
+    "bindings": {
+      "a.b": "1/c.d"
+    },
+    "supplies": {
+      "a.b": 1
+    }
+  },
+  {
+    "description": "a missing source supplies nothing",
+    "data": {
+      "label": "L",
+      "storage": {}
+    },
+    "location": "/storage",
+    "bindings": {
+      "field_type": "1/field_type",
+      "label": "1/label"
+    },
+    "supplies": {
+      "label": "L"
+    }
+  },
+  {
+    "description": "a source above the root supplies nothing",
+    "data": {
+      "a": 1,
+      "storage": {}
+    },
+    "location": "/storage",
+    "bindings": {
+      "a": "2/a"
+    },
+    "supplies": {}
+  },
+  {
+    "description": "null is supplied as null",
+    "data": {
+      "v": null,
+      "o": {}
+    },
+    "location": "/o",
+    "bindings": {
+      "v": "1/v"
+    },
+    "supplies": {
+      "v": null
+    }
+  },
+  {
+    "description": "false is supplied",
+    "data": {
+      "v": false,
+      "o": {}
+    },
+    "location": "/o",
+    "bindings": {
+      "v": "1/v"
+    },
+    "supplies": {
+      "v": false
+    }
+  },
+  {
+    "description": "zero is supplied",
+    "data": {
+      "v": 0,
+      "o": {}
+    },
+    "location": "/o",
+    "bindings": {
+      "v": "1/v"
+    },
+    "supplies": {
+      "v": 0
+    }
+  },
+  {
+    "description": "the empty string is supplied",
+    "data": {
+      "v": "",
+      "o": {}
+    },
+    "location": "/o",
+    "bindings": {
+      "v": "1/v"
+    },
+    "supplies": {
+      "v": ""
+    }
+  },
+  {
+    "description": "an empty list and an empty object are supplied",
+    "data": {
+      "l": [],
+      "m": {},
+      "o": {}
+    },
+    "location": "/o",
+    "bindings": {
+      "l": "1/l",
+      "m": "1/m"
+    },
+    "supplies": {
+      "l": [],
+      "m": {}
+    }
+  }
+]

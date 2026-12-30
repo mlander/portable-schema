@@ -18,7 +18,7 @@ The `portable-schema.dev` base URI is a placeholder until a domain is chosen.
 |---|---|
 | [`errors.md`](errors.md) | Result format, error codes and params, shaping rules |
 | [`profile.md`](profile.md) | Allowed and restricted standard keywords; rules where JSON Schema leaves a choice. Formats and patterns so far |
-| [`vocabulary.md`](vocabulary.md) | Semantics of each added keyword. `portable-check`, `x-portable-ui` and `x-portable-immutable` so far |
+| [`vocabulary.md`](vocabulary.md) | Semantics of each added keyword. `portable-check`, `x-portable-ui`, `x-portable-immutable` and `x-portable-bind` so far |
 | [`registry.md`](registry.md) | Schema IDs as `<namespace>:<path>`; mounting directories |
 | [`validation.md`](validation.md) | Validation steps; partial validation and other reporting options |
 | [`normalization.md`](normalization.md) | JSON data model, absent, null and empty |

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://portable-schema.dev/fixtures/bindings.schema.json",
+  "title": "Binding fixtures",
+  "description": "bindings.json: the values the sources of an x-portable-bind hold, for a host that resolves it.",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "type": "object",
+    "required": [
+      "description",
+      "data",
+      "location",
+      "bindings",
+      "supplies"
+    ],
+    "properties": {
+      "description": {
+        "type": "string",
+        "minLength": 1
+      },
+      "data": {
+        "description": "The document.",
+        "type": "object"
+      },
+      "location": {
+        "description": "The receiving object's JSON Pointer.",
+        "type": "string"
+      },
+      "bindings": {
+        "description": "The x-portable-bind on it.",
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "supplies": {
+        "description": "The value for each property whose source exists.",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false
+  }
+}

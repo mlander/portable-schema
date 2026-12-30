@@ -1,0 +1,179 @@
+[
+  {
+    "description": "bound properties equal to their sources",
+    "data": {
+      "field_type": "text",
+      "currency": "EUR",
+      "storage": {
+        "field_type": "text"
+      },
+      "lines": [
+        {
+          "currency_code": "EUR",
+          "quantity": 1
+        }
+      ],
+      "warehouses": {
+        "london": {
+          "code": "london"
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "description": "other values than the sources' are valid",
+    "data": {
+      "field_type": "text",
+      "currency": "EUR",
+      "storage": {
+        "field_type": "number"
+      },
+      "lines": [
+        {
+          "currency_code": "USD"
+        }
+      ],
+      "warehouses": {
+        "london": {
+          "code": "paris"
+        }
+      }
+    },
+    "valid": true
+  },
+  {
+    "description": "a required bound property left out is missing, although a source holds a value",
+    "data": {
+      "field_type": "text",
+      "currency": "EUR",
+      "storage": {
+        "cardinality": 1
+      },
+      "lines": [
+        {
+          "quantity": 1
+        }
+      ],
+      "warehouses": {
+        "london": {}
+      }
+    },
+    "valid": false,
+    "errors": [
+      {
+        "instanceLocation": "/lines/0",
+        "code": "required",
+        "params": {
+          "property": "currency_code"
+        }
+      },
+      {
+        "instanceLocation": "/storage",
+        "code": "required",
+        "params": {
+          "property": "field_type"
+        }
+      },
+      {
+        "instanceLocation": "/warehouses/london",
+        "code": "required",
+        "params": {
+          "property": "code"
+        }
+      }
+    ]
+  },
+  {
+    "description": "an absent object stays absent",
+    "data": {
+      "field_type": "text"
+    },
+    "valid": true
+  },
+  {
+    "description": "a null object is judged by its own schema",
+    "data": {
+      "field_type": "text",
+      "storage": null,
+      "extra": null
+    },
+    "valid": false,
+    "errors": [
+      {
+        "instanceLocation": "/storage",
+        "code": "type",
+        "params": {
+          "expected": [
+            "object"
+          ],
+          "actual": "null"
+        }
+      }
+    ]
+  },
+  {
+    "description": "a missing source is no error",
+    "data": {
+      "storage": {
+        "field_type": "text"
+      },
+      "lines": [
+        {
+          "currency_code": "EUR"
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "description": "a null source says nothing about the bound property",
+    "data": {
+      "field_type": null,
+      "storage": {
+        "field_type": "text"
+      }
+    },
+    "valid": true
+  },
+  {
+    "description": "the other constraints still apply",
+    "data": {
+      "storage": {
+        "field_type": ""
+      },
+      "lines": [
+        {
+          "currency_code": "EUR",
+          "quantity": 0,
+          "note": "x"
+        }
+      ]
+    },
+    "valid": false,
+    "errors": [
+      {
+        "instanceLocation": "/lines/0",
+        "code": "unknownProperty",
+        "params": {
+          "property": "note"
+        }
+      },
+      {
+        "instanceLocation": "/lines/0/quantity",
+        "code": "minimum",
+        "params": {
+          "limit": 1
+        }
+      },
+      {
+        "instanceLocation": "/storage/field_type",
+        "code": "minLength",
+        "params": {
+          "limit": 1,
+          "actual": 0
+        }
+      }
+    ]
+  }
+]

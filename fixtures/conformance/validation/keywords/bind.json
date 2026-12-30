@@ -1,0 +1,95 @@
+{
+  "description": "x-portable-bind asserts nothing: a bound property is neither supplied nor compared",
+  "registry": {
+    "test:storage": {
+      "$schema": "https://portable-schema.dev/v1/schema",
+      "type": "object",
+      "properties": {
+        "field_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cardinality": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "field_type"
+      ]
+    }
+  },
+  "schema": {
+    "$schema": "https://portable-schema.dev/v1/schema",
+    "type": "object",
+    "properties": {
+      "field_type": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "currency": {
+        "type": "string"
+      },
+      "storage": {
+        "$ref": "test:storage",
+        "title": "Field storage",
+        "x-portable-bind": {
+          "field_type": "1/field_type"
+        }
+      },
+      "extra": {
+        "x-portable-bind": {
+          "field_type": "1/field_type"
+        },
+        "anyOf": [
+          {
+            "$ref": "test:storage"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "currency_code": {
+              "type": "string"
+            },
+            "quantity": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "currency_code"
+          ],
+          "unevaluatedProperties": false,
+          "x-portable-bind": {
+            "currency_code": "2/currency"
+          }
+        }
+      },
+      "warehouses": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "x-portable-bind": {
+            "code": "0#"
+          }
+        }
+      }
+    }
+  }
+}

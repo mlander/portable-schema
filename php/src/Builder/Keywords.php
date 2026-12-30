@@ -100,6 +100,7 @@ final class Keywords
         'x-portable-type' => self::VALUE,
         'x-portable-translatable' => self::VALUE,
         'x-portable-immutable' => self::VALUE,
+        'x-portable-bind' => self::VALUE,
         'x-portable-provider' => self::VALUE,
         'x-portable-ui' => self::VALUE,
         'x-portable-links' => self::VALUE,

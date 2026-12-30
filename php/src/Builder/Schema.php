@@ -103,6 +103,7 @@ namespace PortableSchema\Builder;
  * @method self contentSchema(Schema|array|bool $schema)
  * @method self portableType(string $type)
  * @method self translatable(bool $translatable)
+ * @method self bind(array $bindings)
  * @method self provider(string $provider)
  * @method self links(array $links) Sets all links; `link()` adds one.
  * @method self messages(array $messages) Sets all messages; `message()` adds one.
