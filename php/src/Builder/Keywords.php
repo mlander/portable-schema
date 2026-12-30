@@ -108,8 +108,8 @@ final class Keywords
     ];
 
     /**
-     * Keywords whose value is a list of values, or can be one (`type`). `Schema::with()` drops the keys of a PHP array
-     * given for one, which would be written as an object. Held to the meta-schemas by a test.
+     * Keywords whose value is a list of values, or can be one (`type`). `Schema::with()` closes gaps in the
+     * indexes of a PHP array given for one and refuses names, which would make it an object. Held to the meta-schemas by a test.
      */
     public const LISTS = ['required', 'enum', 'type', 'examples', 'x-portable-links', 'x-portable-unchecked'];
 

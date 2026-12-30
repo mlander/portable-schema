@@ -319,7 +319,7 @@ final class Schema implements \JsonSerializable
      */
     private function withEnum(array $values): self
     {
-        return $this->with('enum', $values);
+        return $this->with('enum', array_values($values));
     }
 
     private function withConst(mixed $value): self
@@ -353,13 +353,12 @@ final class Schema implements \JsonSerializable
         foreach ($keywords as $keyword => $value) {
             $schema = $schema->with($keyword, $value);
         }
-        // A `required` given after `properties` adds to the marked ones, as one given before does.
-        return $schema->listing($schema->keywords['properties'] ?? []);
+        return $schema;
     }
 
     /**
      * Reads a schema document. Every keyword is kept, known or not, and none is added, so a document reads and writes
-     * back unchanged. A property marked `required()` is not listed here either: `keywords()` builds, this reads.
+     * back unchanged. As with `with()`, a property marked `required()` is not listed.
      */
     private static function startFrom(\stdClass|array|bool|self $document): self
     {
@@ -391,8 +390,10 @@ final class Schema implements \JsonSerializable
     // Keywords.
 
     /**
-     * This schema with $keyword set to $value. Schema-valued keywords take a Schema, a keyword map or a boolean. A
-     * property given for `properties` and marked `required()` is listed in `required`.
+     * This schema with $keyword set to $value. Schema-valued keywords take a Schema, a keyword map or a boolean.
+     *
+     * It writes this keyword and no other: a property marked `required()` is listed by `object()`, `properties()` and
+     * `property()`, not here, where `required` is stated by its own call. A list of values given with names throws.
      *
      * @throws \InvalidArgumentException for a keyword outside the vocabulary or refused by the profile
      * @throws \LogicException for a boolean schema, which holds no keywords
@@ -416,18 +417,27 @@ final class Schema implements \JsonSerializable
             Keywords::SCHEMA => self::startFrom($value),
             Keywords::SCHEMA_MAP => array_map(self::startFrom(...), $value),
             Keywords::SCHEMA_LIST => array_map(self::startFrom(...), array_values($value)),
-            default => is_array($value) && in_array($keyword, Keywords::LISTS, true) ? array_values($value) : $value,
+            default => is_array($value) && in_array($keyword, Keywords::LISTS, true) ? self::listOf($keyword, $value) : $value,
         };
-        if ($keyword === 'properties') {
-            // Written back, a property that was marked before was listed then, or taken off the list since.
-            $before = $this->keywords['properties'] ?? [];
-            return $copy->listing(array_filter(
-                $copy->keywords['properties'],
-                static fn (self $property, int|string $name): bool => !(($before[$name] ?? null)?->requiredInParent ?? false),
-                ARRAY_FILTER_USE_BOTH,
-            ));
-        }
         return $copy;
+    }
+
+    /**
+     * A list of values without gaps in its indexes. Names in a PHP array say something a list cannot, so they are not
+     * dropped.
+     *
+     * @param array<array-key, mixed> $values
+     *
+     * @return list<mixed>
+     */
+    private static function listOf(string $keyword, array $values): array
+    {
+        foreach (array_keys($values) as $key) {
+            if (is_string($key)) {
+                throw new \InvalidArgumentException("$keyword is a list, and the value given for it has the name \"$key\". Give the values alone, array_values(...).");
+            }
+        }
+        return array_values($values);
     }
 
     /**

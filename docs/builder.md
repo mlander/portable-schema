@@ -141,10 +141,10 @@ A method that sets a keyword replaces the value that was there. A method that gi
 | `defs([...])`, `messages([...])`, `links([...])` | | The whole keyword, entries given one by one included |
 | `with(keyword, value)` | | The whole keyword |
 
-A property marked `required()` is listed whichever way it is given: `object()`, `properties()`, `property()`, `with('properties', [...])` or `keywords([...])`. `with('required', [...])` states the whole list, and writing the same properties back does not undo that. `from()` reads and adds nothing: the `required` of a document is the one it states.
+A property marked `required()` is listed by `object()`, `properties()` and `property()`. `with()`, `keywords()` and `from()` write the keywords they are given and no other, so with them `required` is stated by its own key: `Schema::keywords(['properties' => [...], 'required' => ['a']])`. A marked property given that way is not listed.
 
 - **`required()` without names marks the schema itself.** PHP cannot tell it from `required(...$names)` with an empty list, so guard a list that may be empty.
-- **A list of values is written as a list.** `with()` drops the keys of a PHP array given for `required`, `enum`, `type`, `examples`, `x-portable-links` or `x-portable-unchecked`. The maps of `ui()` are written as objects, empty ones too.
+- **A list of values is written as a list.** `with()` closes gaps in the indexes of a PHP array given for `required`, `enum`, `type`, `examples`, `x-portable-links` or `x-portable-unchecked`, and throws for one with names, such as `examples(['x' => 'a'])`. The one exception is `enum([...])`, which takes the values of any array. The maps of `ui()` are written as objects, empty ones too.
 - **`has()` and `without()` take any name.** A document read may hold keywords outside the vocabulary, so a misspelled one is not an error there.
 
 These calls are refused instead of ignored:

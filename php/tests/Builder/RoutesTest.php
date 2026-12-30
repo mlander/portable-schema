@@ -13,8 +13,8 @@ use PortableSchema\Registry;
 use PortableSchema\Validator;
 
 /**
- * A declaration means the same whichever way it reaches the schema: by its method, by `with()`, by `keywords()`, or on
- * a schema read from a document.
+ * What each way to write a keyword does: by its method, by `with()`, `keywords()` or `from()`, and on a schema read from
+ * a document.
  */
 final class RoutesTest extends TestCase
 {
@@ -26,8 +26,6 @@ final class RoutesTest extends TestCase
         yield 'object' => [static fn (array $p) => Schema::object($p)];
         yield 'properties' => [static fn (array $p) => Schema::object()->properties($p)];
         yield 'property' => [static fn (array $p) => Schema::object()->property('a', $p['a'])->property('b', $p['b'])];
-        yield 'with' => [static fn (array $p) => Schema::object()->with('properties', $p)];
-        yield 'keywords' => [static fn (array $p) => Schema::keywords(['type' => 'object', 'properties' => $p])];
     }
 
     /**
@@ -46,31 +44,30 @@ final class RoutesTest extends TestCase
     public function testListedNamesStay(): void
     {
         $a = Schema::string()->required();
-        self::assertSame(['b', 'a'], Schema::object()->required('b')->with('properties', ['a' => $a])->get('required'));
-        self::assertSame(['b', 'a'], Schema::keywords(['required' => ['b'], 'properties' => ['a' => $a]])->get('required'));
-        self::assertSame(['b', 'a'], Schema::keywords(['properties' => ['a' => $a], 'required' => ['b']])->get('required'));
-        self::assertSame(['403'], Schema::object()->with('properties', ['403' => $a])->get('required'));
+        self::assertSame(['b', 'a'], Schema::object()->required('b')->property('a', $a)->get('required'));
+        self::assertSame(['403'], Schema::object()->properties(['403' => $a])->get('required'));
+        // Properties given before are not listed again.
+        self::assertSame(['b', 'c'], Schema::object(['a' => $a])->with('required', ['b'])->property('c', $a)->get('required'));
     }
 
     /**
-     * `with('required', ...)` states the whole list; writing the same properties back does not undo it.
+     * A host that composes an object decides `required` itself and may leave a marked property out, a secret for one.
+     * So the routes that take keywords write the ones given, in the order given.
      */
-    public function testWritingPropertiesBackKeepsTheList(): void
+    public function testARouteThatTakesKeywordsWritesNoOther(): void
     {
-        $object = Schema::object(['a' => Schema::string()->required(), 'b' => true])->with('required', ['b']);
-        self::assertSame(['b'], $object->with('properties', $object->get('properties'))->get('required'));
-        self::assertSame(['b', 'c'], $object->with('properties', $object->get('properties') + ['c' => Schema::string()->required()])->get('required'));
-        self::assertFalse($object->without('required')->with('properties', $object->get('properties'))->has('required'));
-    }
-
-    /**
-     * `from()` keeps the keywords it is given and adds none: the `required` of a document is the one it states.
-     */
-    public function testReadingAddsNothing(): void
-    {
-        $object = Schema::object(['a' => Schema::string()->required()])->without('required');
+        $properties = ['a' => Schema::string()->required()];
+        $written = '{"properties":{"a":{"type":"string"}}}';
+        self::assertSame($written, self::json(Schema::any()->with('properties', $properties)));
+        self::assertSame($written, self::json(Schema::keywords(['properties' => $properties])));
+        self::assertSame($written, self::json(Schema::from(['properties' => $properties])));
+        self::assertSame(
+            '{"properties":{"a":{"type":"string"}},"additionalProperties":false,"required":["a"]}',
+            self::json(Schema::any()->with('properties', $properties)->with('additionalProperties', false)->with('required', ['a'])),
+        );
+        $object = Schema::object($properties)->without('required');
+        self::assertSame(self::json($object), self::json($object->with('properties', $object->get('properties'))));
         self::assertSame(self::json($object), self::json(Schema::from($object->all())));
-        self::assertFalse(Schema::from(['properties' => ['a' => Schema::string()->required()]])->has('required'));
     }
 
     public function testMethodsBuildOnASchemaReadFromADocument(): void
@@ -137,19 +134,29 @@ final class RoutesTest extends TestCase
         self::assertEqualsCanonicalizing(array_values(array_unique($lists)), Keywords::LISTS);
     }
 
-    public function testAListOfValuesIsReindexed(): void
+    public function testAListOfValuesHasNoGaps(): void
     {
-        $values = ['enum' => ['a', 'b'], 'examples' => ['a', 'b'], 'required' => ['a', 'b'], 'type' => ['string', 'null'], 'x-portable-links' => [], 'x-portable-unchecked' => ['a', 'b']];
+        $link = ['rel' => 'a', 'href' => '/a'];
+        $values = ['enum' => ['a', 'b'], 'examples' => ['a', 'b'], 'required' => ['a', 'b'], 'type' => ['string', 'null'], 'x-portable-links' => [$link, $link], 'x-portable-unchecked' => ['a', 'b']];
         self::assertEqualsCanonicalizing(Keywords::LISTS, array_keys($values));
         foreach ($values as $keyword => $list) {
-            $keyed = [];
-            foreach ($list as $i => $value) {
-                $keyed["k$i"] = $value;
+            self::assertSame(
+                json_encode([$keyword => $list], JSON_UNESCAPED_SLASHES),
+                self::json(Schema::any()->with($keyword, [3 => $list[0], 5 => $list[1]])),
+                $keyword,
+            );
+            try {
+                Schema::any()->with($keyword, ['x' => $list[0], 1 => $list[1]]);
+                self::fail("$keyword took a name.");
+            } catch (\InvalidArgumentException $e) {
+                self::assertSame("$keyword is a list, and the value given for it has the name \"x\". Give the values alone, array_values(...).", $e->getMessage());
             }
-            self::assertSame(json_encode([$keyword => $list]), self::json(Schema::any()->with($keyword, $keyed)), $keyword);
         }
         self::assertSame('{"type":"string"}', self::json(Schema::any()->with('type', 'string')));
         self::assertSame('{"default":{"x":"a"}}', self::json(Schema::any()->default(['x' => 'a'])), 'A value is kept as given');
+        self::assertSame('{"examples":{"x":"a"}}', self::json(Schema::from(['examples' => ['x' => 'a']])), 'A document is read as it is');
+        self::assertSame('{"enum":["a"]}', self::json(Schema::enum(['x' => 'a'])), 'enum() takes the values of any array');
+        self::assertSame('{"type":"string","enum":["a"]}', self::json(Schema::string()->enum(['x' => 'a'])));
     }
 
     public function testAMisspelledKeywordIsAskedForAsGiven(): void
